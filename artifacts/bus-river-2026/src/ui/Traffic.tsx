@@ -18,7 +18,10 @@ import type { Vehicle } from "../engine/game";
 import { paint } from "../config/levels.config";
 import { sprites } from "./sprites";
 import { en } from "../i18n/en";
-import { rider } from "./Park";
+import { Mark } from "./Parade";
+import { door } from "./path";
+import { playSound } from "../services/audio";
+import { LinearGradient } from "expo-linear-gradient";
 const native = Platform.OS !== "web";
 function Glove({ size }: { size: number }) {
   const pulse = useRef(new Animated.Value(0)).current;
@@ -105,7 +108,17 @@ function Glove({ size }: { size: number }) {
     </View>
   );
 }
-function Toy({ v, thick, long }: { v: Vehicle; thick: number; long: number }) {
+function Toy({
+  v,
+  thick,
+  long,
+  p,
+}: {
+  p: Play;
+  v: Vehicle;
+  thick: number;
+  long: number;
+}) {
   return (
     <View style={{ width: thick, height: long }}>
       <View style={[styles.shadow, { borderRadius: thick * 0.24 }]} />
@@ -115,6 +128,27 @@ function Toy({ v, thick, long }: { v: Vehicle; thick: number; long: number }) {
         fadeDuration={0}
         style={styles.fill}
       />
+      {p.run.skin > 0 &&
+        [0.12, 0.79].map((x) => (
+          <View
+            key={x}
+            style={{
+              position: "absolute",
+              width: thick * 0.084,
+              height: long * 0.64,
+              top: "18%",
+              left: thick * x,
+              borderRadius: 6,
+              backgroundColor: [ink.white, ink.gold, ink.mint, ink.white][
+                p.run.skin
+              ],
+              borderStyle: p.run.skin === 3 ? "dotted" : "solid",
+              borderWidth: p.run.skin === 3 ? 2 : 0,
+              borderColor: ink.red,
+            }}
+          />
+        ))}
+      {p.run.settings.symbols && <Mark size={thick * 0.3} color={v.color} />}
     </View>
   );
 }
@@ -175,7 +209,7 @@ function Piece({
           pointerEvents="none"
           style={{ transform: [{ rotate: pos.angle + "deg" }], flexShrink: 0 }}
         >
-          <Toy v={v} thick={pos.thick * 0.97} long={pos.long * 0.97} />
+          <Toy p={p} v={v} thick={pos.thick * 0.97} long={pos.long * 0.97} />
         </View>
       </Pressable>
       {guide && <Glove size={Math.min(62 * g.k, pos.thick * 1.25)} />}
@@ -193,39 +227,7 @@ function Moving({ g, p }: { g: Layout; p: Play }) {
       inputRange: values.map((_, i) => i / (values.length - 1)),
       outputRange: values,
     });
-  if (step.kind === "board") {
-    const pos = rider(0, g),
-      size = 21 * g.k;
-    return (
-      <Animated.Image
-        pointerEvents="none"
-        source={sprites[v.color].person}
-        fadeDuration={0}
-        style={{
-          position: "absolute",
-          zIndex: 8,
-          width: size,
-          height: size * 1.25,
-          left: -size / 2,
-          top: -size * 0.6,
-          transform: [
-            {
-              translateX: track([pos.x, g.w / 2, (g.w / 2 + end.x) / 2, end.x]),
-            },
-            {
-              translateY: track([
-                pos.y,
-                g.park - 12 * g.k,
-                g.park - 5 * g.k,
-                end.y,
-              ]),
-            },
-            { scale: track([1, 1.15, 1, 0.25]) },
-          ],
-        }}
-      />
-    );
-  }
+  if (step.kind === "board") return null;
   const leaving = step.kind === "leave",
     base = leaving ? end : from;
   const x = v.dir === "L" ? 0 : v.dir === "R" ? g.w : from.x,
@@ -277,7 +279,7 @@ function Moving({ g, p }: { g: Layout; p: Play }) {
         ],
       }}
     >
-      <Toy v={v} thick={base.thick} long={base.long} />
+      <Toy p={p} v={v} thick={base.thick} long={base.long} />
     </Animated.View>
   );
 }
@@ -293,14 +295,14 @@ export default function Traffic({ g, p }: { g: Layout; p: Play }) {
       >
         {Array.from({ length: 8 }, (_, i) => {
           const vip = i === 0,
-            extra = i > 4;
+            extra = i > 4 && !current.extras.includes(i);
           return (
             <Pressable
               key={i}
               disabled={!extra && !vip}
               accessibilityLabel={vip ? en.vip : en.extra}
               testID={"slot-" + i}
-              onPress={() => p.toast(en.later)}
+              onPress={() => (vip ? p.boost(2) : p.offer("extra", i))}
               style={[
                 styles.slot,
                 {
@@ -331,7 +333,28 @@ export default function Traffic({ g, p }: { g: Layout; p: Play }) {
         })}
       </View>
       <View style={[styles.floor, { height: g.board, top: g.y, width: g.w }]}>
+        <LinearGradient
+          colors={["#a8b3d3", "#e1e6f9", "#c8d2ee"]}
+          style={StyleSheet.absoluteFill}
+        />
         <View style={styles.inner} />
+        {[0, 1].map((i) => (
+          <View
+            key={i}
+            style={{
+              position: "absolute",
+              top: "43%",
+              left: i ? "94%" : "2%",
+              opacity: 0.5,
+            }}
+          >
+            <M
+              name={i ? "chevron-double-right" : "chevron-double-left"}
+              size={g.k * 18}
+              color={ink.white}
+            />
+          </View>
+        ))}
         {[true, false].map((left) => (
           <View
             key={String(left)}
@@ -368,7 +391,13 @@ export default function Traffic({ g, p }: { g: Layout; p: Play }) {
       </View>
       {current.board.map((v) =>
         active?.kind === "park" && v.id === active.target.v.id ? null : (
-          <Piece key={v.id} g={g} p={p} v={v} guide={guide && v.id === 0} />
+          <Piece
+            key={v.id}
+            g={g}
+            p={p}
+            v={v}
+            guide={p.hint === v.id || (guide && v.id === 0)}
+          />
         ),
       )}
       {current.parked.map(({ v, slot, left }) => {
@@ -384,17 +413,58 @@ export default function Traffic({ g, p }: { g: Layout; p: Play }) {
             ]}
           >
             <View style={{ transform: [{ rotate: "10deg" }] }}>
-              <Toy v={v} thick={pos.thick} long={pos.long} />
+              <Toy p={p} v={v} thick={pos.thick} long={pos.long} />
             </View>
             <View style={[styles.seats, { backgroundColor: paint[v.color] }]}>
-              <Text style={styles.count}>{left}</Text>
+              <Seats p={p} slot={slot} left={left} />
             </View>
           </View>
         );
       })}
+      {active?.times && (
+        <View
+          pointerEvents="none"
+          style={{
+            position: "absolute",
+            left: door(active.target.slot, g).x - 6,
+            top: door(active.target.slot, g).y - 6,
+            zIndex: 4,
+            width: 12,
+            height: 15,
+            borderRadius: 3,
+            borderWidth: 2,
+            borderColor: ink.yellow,
+            backgroundColor: ink.navy,
+            transform: [{ rotate: "10deg" }],
+          }}
+        />
+      )}
       <Moving p={p} g={g} />
     </>
   );
+}
+function Seats({ p, slot, left }: { p: Play; slot: number; left: number }) {
+  const active = p.active,
+    times = active?.times,
+    [n, setN] = React.useState(0);
+  useEffect(() => {
+    setN(0);
+    if (!times || !active || active.target.slot !== slot) return;
+    let prev = 0;
+    const id = p.progress.addListener(({ value }) => {
+      const count = times.filter(
+        (t) =>
+          t + active.ms - times[times.length - 1] - 36 <= value * active.ms,
+      ).length;
+      if (count !== prev) {
+        prev = count;
+        setN(count);
+        playSound("board");
+      }
+    });
+    return () => p.progress.removeListener(id);
+  }, [active, slot, p.progress, times]);
+  return <Text style={styles.count}>{Math.max(0, left - n)}</Text>;
 }
 const styles = StyleSheet.create({
   fill: { width: "100%", height: "100%" },

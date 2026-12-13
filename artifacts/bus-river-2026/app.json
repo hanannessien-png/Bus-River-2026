@@ -9,14 +9,27 @@
     "userInterfaceStyle": "light",
     "android": {
       "package": "com.example.busriver2026",
-      "versionCode": 1
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/images/adaptive.png",
+        "backgroundColor": "#22BCF4"
+      }
     },
     "web": {
       "favicon": "./assets/images/icon.png",
       "output": "static"
     },
     "plugins": [
-      "expo-router"
+      "expo-router",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": false,
+          "recordAudioAndroid": false,
+          "enableBackgroundPlayback": false
+        }
+      ],
+      "./scripts/withAds.cjs"
     ],
     "experiments": {
       "typedRoutes": true,
@@ -24,7 +37,7 @@
     },
     "splash": {
       "backgroundColor": "#22bcf4",
-      "image": "./assets/images/icon.png",
+      "image": "./assets/images/splash.png",
       "resizeMode": "contain"
     }
   }

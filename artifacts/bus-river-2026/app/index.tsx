@@ -6,12 +6,18 @@ import { useColors } from "../hooks/useColors";
 import { ink } from "../constants/colors";
 import Park from "../src/ui/Park";
 import Traffic from "../src/ui/Traffic";
-import { Hud, Tray, Overlay } from "../src/ui/Controls";
+import { useLocalSearchParams } from "expo-router";
+import { Home } from "../src/ui/Home";
+import { Overlay } from "../src/ui/Panels";
+import { BannerSlot } from "../src/services/ads";
+import { Pressable, Text } from "react-native";
+import { en } from "../src/i18n/en";
+import { Hud, Tray } from "../src/ui/Controls";
 import { layout } from "../src/ui/geometry";
 import { usePlay } from "../src/ui/usePlay";
 export default function Game() {
   const colors = useColors(),
-    p = usePlay(),
+    p = usePlay(useLocalSearchParams().play === "1"),
     screen = useWindowDimensions(),
     insets = useSafeAreaInsets();
   const top = Platform.OS === "web" ? Math.max(67, insets.top) : insets.top,
@@ -38,13 +44,41 @@ export default function Game() {
           overflow: "hidden",
         }}
       >
-        <View style={{ height: g.park, backgroundColor: colors.background }}>
-          <Park key={p.run.index + ":" + p.run.session.restarts} g={g} p={p} />
-        </View>
-        <Traffic g={g} p={p} />
-        <Tray g={g} p={p} />
-        <Hud g={g} p={p} />
-        <Overlay p={p} />
+        {p.error ? (
+          <Pressable
+            testID="retry"
+            onPress={p.boot}
+            style={{ marginTop: height / 2 }}
+          >
+            <Text style={{ color: ink.white, textAlign: "center" }}>
+              {en.loadError}
+            </Text>
+          </Pressable>
+        ) : (
+          <>
+            <View
+              pointerEvents={p.ready ? "auto" : "none"}
+              style={{ height: g.h, backgroundColor: colors.background }}
+            >
+              {["game", "hint", "power", "extra"].includes(p.run.page) ? (
+                <>
+                  <Park
+                    key={p.run.index + ":" + p.run.session.restarts}
+                    g={g}
+                    p={p}
+                  />
+                  <Traffic g={g} p={p} />
+                  <Tray g={g} p={p} />
+                  <Hud g={g} p={p} />
+                </>
+              ) : (
+                <Home g={g} p={p} />
+              )}
+            </View>
+            <BannerSlot />
+            {p.ready && <Overlay p={p} g={g} />}
+          </>
+        )}
       </View>
     </View>
   );

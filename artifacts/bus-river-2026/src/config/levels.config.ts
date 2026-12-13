@@ -5,7 +5,8 @@ export const rules = {
   boarding: 250,
   fast: 100,
   accelerateAfter: 6,
-  visible: 48,
+  visible: 24,
+  walk: 940,
   banner: 50,
 } as const;
 export const types = {

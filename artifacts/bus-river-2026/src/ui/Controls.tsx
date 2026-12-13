@@ -5,12 +5,12 @@ import M from "@expo/vector-icons/MaterialCommunityIcons";
 import { ink } from "../../constants/colors";
 import { en } from "../i18n/en";
 import { economy } from "../config/economy.config";
-import { trials } from "../levels/trials";
+
 import { sprites } from "./sprites";
 import type { Play } from "./usePlay";
 import type { Layout } from "./geometry";
 type Icon = React.ComponentProps<typeof M>["name"];
-function Button({
+export function Button({
   name,
   label,
   onPress,
@@ -72,7 +72,7 @@ export function Hud({ g, p }: { g: Layout; p: Play }) {
           name="lightbulb-on"
           label={en.hint}
           size={size * 0.79}
-          onPress={() => p.toast(en.later)}
+          onPress={() => p.offer("hint")}
         />
       </View>
       <View style={[s.sign, { height: size * 1.03, minWidth: 156 * g.k }]}>
@@ -99,7 +99,7 @@ export function Hud({ g, p }: { g: Layout; p: Play }) {
     </View>
   );
 }
-function Power({ index, size }: { index: number; size: number }) {
+export function Power({ index, size }: { index: number; size: number }) {
   if (index === 1)
     return (
       <View style={s.row}>
@@ -151,7 +151,7 @@ export function Tray({ g, p }: { g: Layout; p: Play }) {
             accessibilityLabel={en.gates[i]}
             accessibilityRole="button"
             testID={"power-" + i}
-            onPress={() => p.toast(locked ? en.unlock(level) : en.later)}
+            onPress={() => p.boost(i)}
             style={({ pressed }) => [
               s.tile,
               s.raised,
@@ -185,118 +185,6 @@ export function Tray({ g, p }: { g: Layout; p: Play }) {
         );
       })}
     </View>
-  );
-}
-function Action({
-  label,
-  onPress,
-  secondary = false,
-}: {
-  label: string;
-  onPress: () => void;
-  secondary?: boolean;
-}) {
-  return (
-    <Pressable
-      testID={label}
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [
-        s.action,
-        {
-          backgroundColor: secondary ? ink.sky : ink.green,
-          opacity: pressed ? 0.8 : 1,
-        },
-      ]}
-    >
-      <Text style={[s.text, s.depth, s.title]}>{label}</Text>
-    </Pressable>
-  );
-}
-export function Overlay({ p }: { p: Play }) {
-  const { paused, index, session, finished } = p.run,
-    won = p.current.status === "won",
-    lost = p.current.status === "lost",
-    last = index === trials.length - 1;
-  return (
-    <>
-      {(paused || won || lost) && (
-        <View style={[s.screen, s.center]}>
-          <View style={s.dialog}>
-            <View style={s.emblem}>
-              <M
-                name={paused ? "pause" : won ? "trophy" : "bus-alert"}
-                color={won ? ink.gold : ink.white}
-                size={46}
-              />
-            </View>
-            <Text style={[s.text, s.dark, { fontSize: 30 }]}>
-              {paused
-                ? en.paused
-                : lost
-                  ? en.lost
-                  : finished
-                    ? en.final
-                    : en.complete}
-            </Text>
-            {won && !finished && (
-              <View style={s.row}>
-                <M name="circle-multiple" color={ink.sun} size={30} />
-                <Text style={[s.text, s.dark, { fontSize: 25 }]}>
-                  {en.reward(economy.reward)}
-                </Text>
-              </View>
-            )}
-            {lost && (
-              <Text style={[s.text, s.dark]}>
-                {p.current.parked.length === 4 ? en.noSpace : en.stuck}
-              </Text>
-            )}
-            {finished && <Text style={[s.text, s.dark]}>{en.finished}</Text>}
-            {paused && (
-              <>
-                <Pressable
-                  testID="vibration"
-                  onPress={() => p.setVibrate(!p.vibrate)}
-                  style={s.row}
-                >
-                  <M
-                    name={p.vibrate ? "vibrate" : "vibrate-off"}
-                    size={24}
-                    color={ink.navy}
-                  />
-                  <Text style={[s.text, s.dark]}>{en.vibrate}</Text>
-                  <M
-                    name={p.vibrate ? "toggle-switch" : "toggle-switch-off"}
-                    size={38}
-                    color={p.vibrate ? ink.green : ink.curb}
-                  />
-                </Pressable>
-                <Action label={en.resume} onPress={() => p.pause(false)} />
-              </>
-            )}
-            {won ? (
-              !finished && (
-                <Action label={last ? en.end : en.next} onPress={p.next} />
-              )
-            ) : (
-              <Action
-                label={
-                  session.restarts < economy.restarts ? en.restart : en.retryAd
-                }
-                onPress={p.retry}
-                secondary={paused}
-              />
-            )}
-          </View>
-        </View>
-      )}
-      {!!p.notice && (
-        <View pointerEvents="none" style={s.toast}>
-          <Text style={s.text}>{p.notice}</Text>
-        </View>
-      )}
-    </>
   );
 }
 const s = StyleSheet.create({
@@ -396,50 +284,5 @@ const s = StyleSheet.create({
     borderWidth: 2,
     borderColor: ink.pale,
     backgroundColor: ink.navy,
-  },
-  screen: {
-    ...StyleSheet.absoluteFill,
-    zIndex: 20,
-    backgroundColor: ink.blackout,
-  },
-  dialog: {
-    backgroundColor: ink.white,
-    alignItems: "center",
-    width: "80%",
-    maxWidth: 335,
-    gap: 15,
-    borderColor: ink.darkBlue,
-    borderWidth: 5,
-    borderRadius: 32,
-    padding: 22,
-  },
-  emblem: {
-    backgroundColor: ink.sky,
-    borderColor: ink.white,
-    borderRadius: 45,
-    borderWidth: 4,
-    padding: 10,
-    marginTop: -58,
-  },
-  title: { fontSize: 20 },
-  dark: { color: ink.navy },
-  action: {
-    width: "100%",
-    borderRadius: 19,
-    padding: 13,
-    borderBottomWidth: 5,
-    borderColor: ink.navy,
-  },
-  toast: {
-    position: "absolute",
-    alignSelf: "center",
-    bottom: "18%",
-    backgroundColor: ink.navy,
-    borderRadius: 24,
-    borderWidth: 2,
-    borderColor: ink.white,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    zIndex: 25,
   },
 });

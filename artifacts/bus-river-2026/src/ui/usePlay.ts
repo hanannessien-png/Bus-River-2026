@@ -1,153 +1,439 @@
 import {
   useState,
-  useLayoutEffect,
   useRef,
   useEffect,
   useCallback,
+  useLayoutEffect,
 } from "react";
 import {
   Animated,
   AppState,
   BackHandler,
-  Easing,
   Platform,
+  Easing,
+  Linking,
 } from "react-native";
-import { start, move, undo, restart, type Step } from "../engine/game";
-import { trials } from "../levels/trials";
+import {
+  move,
+  undo,
+  restart,
+  unlock,
+  revive,
+  rearrange,
+  grant,
+  type Step,
+} from "../engine/game";
+import {
+  fresh,
+  tick,
+  claim,
+  spin,
+  collect,
+  buy,
+  nextLevel,
+  afterMove,
+  type Profile,
+} from "../engine/profile";
 import { feedback } from "../services/feedback";
+import { audio, playSound } from "../services/audio";
+import { load, save } from "../services/storage";
+import * as ads from "../services/ads";
+import { prices, economy, rewards, contact } from "../config/economy.config";
+import { group } from "./path";
+import { jumble } from "../generator";
+import { solve } from "../solver";
 import { en } from "../i18n/en";
-import { economy } from "../config/economy.config";
-const make = (index = 0) => ({
-  index,
-  session: start(trials[index]),
-  frames: [] as Step[],
+export type Panel =
+  | "home"
+  | "game"
+  | "shop"
+  | "settings"
+  | "daily"
+  | "wheel"
+  | "tasks"
+  | "medals"
+  | "policy"
+  | "reset"
+  | "power"
+  | "extra"
+  | "hint";
+type Run = Profile & {
+  page: Panel;
+  frames: Step[];
+  paused: boolean;
+  vip: boolean;
+  hint: number;
+  choice: number;
+  spinIndex: number;
+  turns: number;
+  motion: number;
+};
+const make = (p: Profile, page: Panel = "home"): Run => ({
+  ...p,
+  page,
+  frames: [],
   paused: false,
-  finished: false,
+  vip: false,
+  hint: -1,
+  choice: 0,
+  spinIndex: -1,
+  turns: 0,
+  motion: 0,
 });
-export function usePlay() {
-  const [run, setRun] = useState(() => make()),
-    [vibrate, setVibrate] = useState(true),
-    [notice, setNotice] = useState("");
+function serial({
+  page,
+  frames,
+  paused,
+  vip,
+  hint,
+  choice,
+  spinIndex,
+  turns,
+  motion,
+  ...data
+}: Run) {
+  return data;
+}
+export function usePlay(direct: boolean) {
+  const [run, setRun] = useState(() => make(fresh(), direct ? "game" : "home")),
+    [ready, setReady] = useState(false),
+    [error, setError] = useState(false),
+    [notice, setNotice] = useState(""),
+    [low, setLow] = useState(false),
+    [background, setBackground] = useState(false);
   const live = useRef(run),
-    [bump, setBump] = useState({ id: -1, serial: 0 });
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const update = useCallback((next: typeof run) => {
-    live.current = next;
-    setRun(next);
+    [bump, setBump] = useState({ id: -1, serial: 0 }),
+    timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
+    progress = useRef(new Animated.Value(0)).current;
+  const { busy, privacy } = ads.useAds();
+  const toast = useCallback((s: string) => {
+    clearTimeout(timer.current);
+    setNotice(s);
+    timer.current = setTimeout(() => setNotice(""), 1900);
   }, []);
-  const progress = useRef(new Animated.Value(0)).current;
+  const update = useCallback(
+    (patch: Partial<Run>, persist = true) => {
+      const current = live.current;
+      let next = { ...current, ...patch };
+      if (persist) {
+        next = tick(next);
+        void save(serial(next), () => toast(en.storage));
+      }
+      live.current = next;
+      setRun(next);
+    },
+    [toast],
+  );
+  const boot = useCallback(async () => {
+    setError(false);
+    try {
+      const profile = await load();
+      update(
+        make(
+          profile,
+          direct || (profile.started && profile.session.now.status !== "won")
+            ? "game"
+            : "home",
+        ),
+      );
+      await ads.initAds();
+      if (await ads.showAppOpen(profile.index, profile.lastAd))
+        update({ lastAd: Date.now() });
+      setReady(true);
+    } catch {
+      setError(true);
+    }
+  }, [update, direct]);
+  useEffect(() => {
+    void boot();
+    return () => clearTimeout(timer.current);
+  }, [boot]);
+  const show = useCallback(
+    (page: Panel, choice = 0) => {
+      if (ads.adBusy()) return;
+      setNotice("");
+      playSound("button");
+      update({
+        page,
+        choice,
+        paused: false,
+        vip: false,
+        spinIndex: -1,
+        ...(page === "game" ? { started: true } : {}),
+      });
+    },
+    [update],
+  );
+  function close() {
+    const r = live.current;
+    show(
+      (["extra", "power", "hint"] as Panel[]).includes(r.page)
+        ? "game"
+        : r.page === "policy" || r.page === "reset"
+          ? "settings"
+          : "home",
+    );
+  }
   const active = run.frames[0],
     current = active?.before ?? run.session.now;
-  const toast = (msg: string) => {
-    clearTimeout(timer.current);
-    setNotice(msg);
-    timer.current = setTimeout(() => setNotice(""), 1600);
-  };
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const paused = run.paused || background || busy || run.page !== "game";
   const pause = useCallback(
-    (paused: boolean) => {
-      const r = live.current;
-      if (r.frames.length || r.session.now.status === "playing")
-        update({ ...r, paused });
+    (b: boolean) => {
+      if (!ads.adBusy()) update({ paused: b, vip: false }, false);
     },
     [update],
   );
   useEffect(() => {
-    const sub = AppState.addEventListener("change", (state) => {
-      if (state !== "active") pause(true);
+    if (!ready) return;
+    const event = AppState.addEventListener("change", (state) => {
+      const b = state !== "active";
+      setBackground(b);
+      if (
+        b &&
+        live.current.page === "game" &&
+        !ads.adBusy() &&
+        (live.current.frames.length ||
+          live.current.session.now.status === "playing")
+      )
+        pause(true);
+      if (!b) update({});
     });
     const back =
       Platform.OS === "android"
         ? BackHandler.addEventListener("hardwareBackPress", () => {
             const r = live.current;
-            if (!r.frames.length && r.session.now.status !== "playing")
-              return false;
-            pause(!r.paused);
+            if (ads.adBusy()) return true;
+            if (r.page === "home") return false;
+            if (r.page !== "game") close();
+            else if (!r.frames.length && r.session.now.status !== "playing")
+              show("home");
+            else pause(!r.paused);
             return true;
           })
         : undefined;
+    const interval = setInterval(() => update({}), 60000);
     return () => {
-      sub.remove();
+      event.remove();
       back?.remove();
+      clearInterval(interval);
     };
-  }, [pause]);
-  const played = useRef(0);
+  }, [ready, pause, show, update]);
   useEffect(() => {
-    if (!active || run.paused) return;
-    const duration = Math.max(1, active.ms - played.current),
-      started = Date.now();
-    let completed = false;
-    const motion = Animated.timing(progress, {
-      toValue: 1,
-      duration,
-      easing: Easing.linear,
-      useNativeDriver: Platform.OS !== "web",
-    });
-    motion.start(({ finished }) => {
-      if (!finished || live.current.paused || live.current.frames[0] !== active)
-        return;
-      completed = true;
-      played.current = 0;
-      const r = live.current;
-      const frames = r.frames.slice(1);
-      update({ ...r, frames });
-      if (!frames.length && r.session.now.status !== "playing" && vibrate)
-        feedback(r.session.now.status === "won" ? "win" : "error");
-    });
-    return () => {
-      motion.stop();
-      if (!completed) played.current += Date.now() - started;
-    };
-  }, [active, progress, run.paused, update, vibrate]);
-  // A new event starts at its own origin; resuming a paused event preserves its fraction.
+    if (!ready) return;
+    const muted = background || busy || run.paused;
+    audio(!muted && run.settings.sound, !muted && run.settings.music);
+    return () => audio(false, false);
+  }, [ready, background, busy, run.paused, run.settings]);
+  useEffect(() => {
+    if (low || !active || paused) return;
+    let last = performance.now(),
+      slow = 0,
+      id = 0;
+    function test(now: number) {
+      slow = now - last > 34 ? slow + 1 : Math.max(0, slow - 1);
+      last = now;
+      if (slow > 6) setLow(true);
+      else id = requestAnimationFrame(test);
+    }
+    id = requestAnimationFrame(test);
+    return () => cancelAnimationFrame(id);
+  }, [low, active, paused]);
+  const played = useRef(0);
   useLayoutEffect(() => {
     played.current = 0;
     progress.setValue(0);
   }, [active, progress]);
-  const tap = (id: number) => {
+  useEffect(() => {
+    if (!active || paused) return;
+    if (!played.current && active.kind !== "board")
+      playSound(active.kind === "leave" ? "full" : "move");
+    const started = Date.now();
+    const motion = Animated.timing(progress, {
+      toValue: 1,
+      duration: Math.max(1, active.ms - played.current),
+      easing: Easing.linear,
+      useNativeDriver: Platform.OS !== "web",
+    });
+    motion.start(({ finished }) => {
+      const r = live.current;
+      if (!finished || r.frames[0] !== active || r.paused) return;
+      const frames = r.frames.slice(1);
+      update({ frames }, false);
+      if (!frames.length && r.session.now.status !== "playing") {
+        const win = r.session.now.status === "won";
+        if (r.settings.vibrate) feedback(win ? "win" : "error");
+        playSound(win ? "win" : "lose");
+        void ads
+          .showInterstitial(r.index + 1, r.adCount, r.lastAd)
+          .then((ok) => {
+            if (ok) update({ adCount: 0, lastAd: Date.now() });
+          });
+      }
+    });
+    return () => {
+      motion.stop();
+      if (live.current.frames[0] === active)
+        played.current += Date.now() - started;
+    };
+  }, [active, paused, progress, update]);
+  function reward(key: string, fn: (r: Run) => Partial<Run>) {
+    if (ads.adBusy()) return;
+    void ads
+      .showRewarded(key, () => {
+        const r = tick(live.current);
+        update({ ...fn(r), lastAd: Date.now() });
+      })
+      .then(({ shown, rewarded }) => {
+        if (shown && !rewarded) update({ lastAd: Date.now() });
+        if (!shown) toast(en.ad);
+      });
+  }
+  function tap(id: number) {
     const r = live.current;
-    if (r.paused || r.finished) return;
-    const result = move(r.session, id);
-    if (result.error) {
-      if (result.error !== "inactive") {
+    if (r.page !== "game" || r.paused || ads.adBusy()) return;
+    const res = move(r.session, id, r.vip);
+    if (res.error) {
+      if (res.error !== "inactive") {
         setBump((b) => ({ id, serial: b.serial + 1 }));
-        if (vibrate) feedback("error");
-        if (result.error === "full") toast(en.noSpace);
+        if (r.settings.vibrate) feedback("error");
+        playSound("blocked");
+        if (res.error === "full") toast(en.noSpace);
       }
       return;
     }
-    if (vibrate) feedback("tap");
+    if (r.settings.vibrate) feedback("tap");
+    playSound("tap");
     setNotice("");
     update({
-      ...r,
-      session: result.game,
-      frames: [...r.frames, ...result.steps],
+      ...afterMove(serial(r), res.game, res.steps, r.vip ? 2 : -1),
+      hint: -1,
+      vip: false,
+      frames: [...r.frames, ...group(res.steps)],
     });
-  };
+  }
   function rewind() {
     const r = live.current;
     if (r.frames.length) return toast(en.busy);
     if (!r.session.history.length) return toast(en.none);
-    const session = undo(r.session);
-    if (session === r.session) return toast(en.ad);
-    update({ ...r, session });
+    const change = (a: Run) => ({
+      session: undo(a.session, true),
+      vip: false,
+      hint: -1,
+    });
+    if (r.session.undos >= economy.undos) return reward("undo", change);
+    update(change(r));
   }
   function retry() {
     const r = live.current;
-    const session = restart(r.session);
-    if (session === r.session) return toast(en.ad);
-    update({ ...make(r.index), session });
-    setNotice("");
+    const change = (a: Run) =>
+      make({ ...serial(a), session: restart(a.session, true) }, "game");
+    if (r.session.restarts >= economy.restarts)
+      return reward("restart", change);
+    update(change(r));
+  }
+  function offer(page: Panel, choice = 0) {
+    const r = live.current;
+    if (r.frames.length) return toast(en.busy);
+    if (r.session.now.status === "playing") show(page, choice);
+  }
+  function boost(i: number) {
+    const r = live.current,
+      s = r.session;
+    if (r.frames.length) return toast(en.busy);
+    if (r.index + 1 < economy.boosters[i])
+      return toast(en.unlock(economy.boosters[i]));
+    if (i === 2 && s.now.parked.some((x) => x.slot === 0))
+      return toast(en.vipBusy);
+    if (!s.now.charges[i]) return offer("power", i);
+    if (i === 2) return update({ vip: !r.vip, hint: -1 }, false);
+    const board = i === 0 ? jumble(s) : undefined;
+    if (board === null) return toast(en.noChange);
+    const res = rearrange(s, board);
+    if (!res) return toast(en.noChange);
+    playSound("move");
+    update({
+      ...afterMove(serial(r), res.game, res.steps, i),
+      motion: r.motion + 1,
+      hint: -1,
+      vip: false,
+      frames: group(res.steps),
+    });
+  }
+  function purchase(ad: boolean) {
+    const r = live.current,
+      price =
+        r.page === "extra"
+          ? prices.extra[r.choice - 5]
+          : r.page === "power"
+            ? prices.power[r.choice]
+            : prices.hint;
+    if (!["extra", "power", "hint"].includes(r.page) || ads.adBusy()) return;
+    if (!ad && r.coins < price) return toast(en.notEnough);
+    const hint = r.page === "hint" ? solve(r.session).line?.[0] : -1;
+    if (hint === undefined) return toast(en.noHint);
+    const change = (a: Run) => ({
+      page: "game" as const,
+      coins: a.coins - (ad ? 0 : price),
+      hint,
+      session:
+        a.page === "power"
+          ? grant(a.session, a.choice)
+          : a.page === "extra"
+            ? unlock(a.session, a.choice)
+            : a.session,
+    });
+    if (ad) return reward(r.page, change);
+    playSound("coin");
+    update(change(r));
+  }
+  function shop(kind: "pack" | "skin" | "theme", i: number) {
+    const r = live.current;
+    const next = buy(r, kind, i);
+    if (next === r) return toast(en.notEnough);
+    playSound("coin");
+    update(next);
+  }
+  function award(medal: boolean, i: number) {
+    const r = tick(live.current),
+      next = collect(r, medal, i);
+    if (next !== r) playSound("coin");
+    update(next);
+  }
+  function gift(double: boolean) {
+    const r = tick(live.current);
+    if (r.frozen || r.daily.claimed) return update(r);
+    if (double) return reward("daily", (a) => claim(a, true));
+    playSound("coin");
+    update(claim(r));
+  }
+  function wheel() {
+    const r = tick(live.current);
+    if (r.frozen) return update(r);
+    const i = Math.floor(Math.random() * rewards.wheel.length);
+    const change = (a: Run) => ({
+      ...spin(a, i, true),
+      spinIndex: i,
+      turns: a.turns + 1,
+    });
+    if (r.daily.spun) return reward("wheel", change);
+    update(change(r));
+  }
+  function toggle(key: keyof Profile["settings"]) {
+    const s = live.current.settings;
+    update({ settings: { ...s, [key]: !s[key] } });
+  }
+  function link(policy: boolean) {
+    const url = policy ? contact.policy : contact.email;
+    if (!url) return policy ? show("policy") : toast(en.contact);
+    void Linking.openURL(policy ? url : "mailto:" + url).catch(() =>
+      toast(en.contact),
+    );
   }
   function next() {
     const r = live.current;
-    if (r.frames.length || r.session.now.status !== "won") return;
-    if (r.index + 1 === trials.length) update({ ...r, finished: true });
-    else update(make(r.index + 1));
+    if (r.session.now.status === "won")
+      update(make(nextLevel(serial(r)), "game"));
   }
-  const pending = run.frames
-    .filter((f) => f.kind === "park")
-    .map((f) => f.target.v.id);
   return {
     run,
     current,
@@ -158,13 +444,42 @@ export function usePlay() {
     pause,
     notice,
     toast,
-    vibrate,
-    setVibrate,
     rewind,
     retry,
     next,
-    pending,
-    free: economy.undos - run.session.undos,
+    pending: run.frames
+      .filter((f) => f.kind === "park")
+      .map((f) => f.target.v.id),
+    free: Math.max(0, economy.undos - run.session.undos),
+    low,
+    ready,
+    error,
+    boot,
+    busy,
+    privacy,
+    offer,
+    boost,
+    hint: run.hint,
+    show,
+    close,
+    purchase,
+    shop,
+    award,
+    gift,
+    wheel,
+    toggle,
+    link,
+    reset: () => update(make(fresh())),
+    options: () => {
+      void ads.privacyOptions().catch(() => toast(en.ad));
+    },
+    freeCoins: () => reward("shop", (r) => ({ coins: r.coins + rewards.free })),
+    double: () =>
+      reward("win", (r) =>
+        r.doubled ? {} : { coins: r.coins + economy.reward, doubled: true },
+      ),
+    rescue: () => reward("revive", (r) => ({ session: revive(r.session) })),
+    skip: () => reward("skip", (r) => make(nextLevel(serial(r)), "game")),
   };
 }
 export type Play = ReturnType<typeof usePlay>;
