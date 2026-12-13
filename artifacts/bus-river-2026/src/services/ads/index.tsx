@@ -193,23 +193,34 @@ export async function showAppOpen(index: number, last: number) {
     await new Promise((r) => setTimeout(r, 100));
   return show("appOpen");
 }
-export function BannerSlot() {
+export function BannerSlot({ onHeight }: { onHeight: (n: number) => void }) {
   useAds();
+  const showBanner = ready && !!ads.banner;
+  const [loaded, setLoaded] = React.useState(false),
+    [height, setHeight] = React.useState<number>(rules.banner);
+  const visible = loaded && showBanner;
+  React.useLayoutEffect(() => {
+    onHeight(visible ? height : 0);
+  }, [visible, height, onHeight]);
+  if (!showBanner) return null;
   return (
     <View
       style={{
-        height: rules.banner,
-        width: "100%",
         alignItems: "center",
+        width: "100%",
+        height: visible ? height : 0,
         overflow: "hidden",
       }}
     >
-      {ready && !!ads.banner && (
-        <sdk.BannerAd
-          unitId={ads.banner}
-          size={sdk.BannerAdSize.ANCHORED_ADAPTIVE_BANNER}
-        />
-      )}
+      <sdk.BannerAd
+        unitId={ads.banner}
+        size={sdk.BannerAdSize.ANCHORED_ADAPTIVE_BANNER}
+        onAdLoaded={() => setLoaded(true)}
+        onSizeChange={(size: { height: number }) => {
+          if (size?.height > 0) setHeight(size.height);
+        }}
+        onAdFailedToLoad={() => setLoaded(false)}
+      />
     </View>
   );
 }

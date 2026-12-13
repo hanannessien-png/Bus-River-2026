@@ -25,6 +25,7 @@ export default function Game() {
       Platform.OS === "web" ? Math.max(34, insets.bottom) : insets.bottom;
   // During static rendering the browser has not measured its viewport yet.
   const height = screen.height > top + bottom + 150 ? screen.height : 844;
+  const [banner, setBanner] = React.useState(0);
   const g = layout(
     screen.width || 390,
     height,
@@ -32,6 +33,7 @@ export default function Game() {
     bottom,
     p.run.session.level,
     p.run.index === 0,
+    banner,
   );
   return (
     <View style={[s.root, { backgroundColor: colors.secondary }]}>
@@ -40,7 +42,7 @@ export default function Game() {
         style={{
           width: g.w,
           height,
-          backgroundColor: ink.deep,
+          backgroundColor: p.error ? ink.deep : ink.floorEnd,
           overflow: "hidden",
         }}
       >
@@ -58,7 +60,7 @@ export default function Game() {
           <>
             <View
               pointerEvents={p.ready ? "auto" : "none"}
-              style={{ height: g.h, backgroundColor: colors.background }}
+              style={{ height: g.h, backgroundColor: ink.floorEnd }}
             >
               {["game", "hint", "power", "extra"].includes(p.run.page) ? (
                 <>
@@ -75,7 +77,7 @@ export default function Game() {
                 <Home g={g} p={p} />
               )}
             </View>
-            <BannerSlot />
+            <BannerSlot onHeight={setBanner} />
             {p.ready && <Overlay p={p} g={g} />}
           </>
         )}

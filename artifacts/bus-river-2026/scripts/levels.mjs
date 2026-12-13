@@ -36,6 +36,7 @@ const seen = new Set();
 for (const [index, l] of levels.entries()) {
   const cells = new Set();
   const n = index + 1;
+  if (n > 1) assert(l.vehicles.length >= 40 && l.vehicles.length <= 50);
   const shape = JSON.stringify(l.vehicles);
   assert(!seen.has(shape));
   seen.add(shape);

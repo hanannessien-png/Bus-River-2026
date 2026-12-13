@@ -37,6 +37,7 @@ export type Session = {
 };
 export type Step = {
   times?: number[];
+  slots?: number[];
   kind: "park" | "board" | "leave";
   before: Position;
   target: Parked;

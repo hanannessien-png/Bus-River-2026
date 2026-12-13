@@ -39,7 +39,7 @@ import { audio, playSound } from "../services/audio";
 import { load, save } from "../services/storage";
 import * as ads from "../services/ads";
 import { prices, economy, rewards, contact } from "../config/economy.config";
-import { group } from "./path";
+import { group, enqueue } from "./path";
 import { jumble } from "../generator";
 import { solve } from "../solver";
 import { en } from "../i18n/en";
@@ -128,14 +128,7 @@ export function usePlay(direct: boolean) {
     setError(false);
     try {
       const profile = await load();
-      update(
-        make(
-          profile,
-          direct || (profile.started && profile.session.now.status !== "won")
-            ? "game"
-            : "home",
-        ),
-      );
+      update(make(profile, direct ? "game" : "home"));
       await ads.initAds();
       if (await ads.showAppOpen(profile.index, profile.lastAd))
         update({ lastAd: Date.now() });
@@ -308,7 +301,7 @@ export function usePlay(direct: boolean) {
       ...afterMove(serial(r), res.game, res.steps, r.vip ? 2 : -1),
       hint: -1,
       vip: false,
-      frames: [...r.frames, ...group(res.steps)],
+      frames: enqueue(r.frames, group(res.steps)),
     });
   }
   function rewind() {

@@ -96,6 +96,8 @@ async function run() {
   assert.equal(typeof finish, "function");
   await stop();
   await start();
+  assert.equal(p.run.page, "home");
+  await act(async () => p.show("game"));
   assert.equal(p.run.page, "game");
   assert.equal(p.current.head, 6);
   assert.equal(p.current.parked[0].left, 6);

@@ -55,139 +55,6 @@ const flower = (x, y, k, c = "#fffdf1") =>
       circle(Math.cos(i * 1.257) * 2.7, Math.sin(i * 1.257) * 2.7, 2.25, c),
     ) + circle(0, 0, 2.1, "#ffb220"),
   );
-const pool =
-  oval(0, 7, 47, 23, "#52a235") +
-  oval(0, 3, 45, 22, "#8c94a9") +
-  oval(0, 0, 45, 22, "#ecfbff") +
-  oval(0, 0, 40, 18, "url(#water)", "#a6c8e2", 2) +
-  oval(0, 0, 30, 12, "none", "#82faff", 1.6) +
-  oval(0, -3, 15, 7, "#596589") +
-  rect(-7, -21, 14, 18, 5, "url(#ceramic)") +
-  oval(0, -18, 23, 12, "#81a7d3") +
-  oval(0, -22, 23, 10, "#f2ffff") +
-  oval(0, -22, 20, 7, "#28d8ff") +
-  many(5, (i) =>
-    path(
-      `M${-18 + 9 * i} ${-19 + Math.sin(i * 0.78) * 6} q${(i - 2) * 3} 6 ${(i - 2) * 5} 16`,
-      "none",
-      "#a0faff",
-      3,
-    ),
-  ) +
-  path(
-    "M-3 -22 Q-13 -50 -24 -35 M3 -22 Q13 -50 23 -36 M0 -23 L0 -49",
-    "none",
-    "#52d8ff",
-    5,
-  ) +
-  path(
-    "M-3 -24 Q-13 -51 -24 -37 M3 -24 Q13 -51 23 -38 M0 -24 L0 -49",
-    "none",
-    "#edffff",
-    2,
-  ) +
-  many(7, (i) =>
-    circle(-24 + i * 8, -44 + Math.sin(i * 1.7) * 9, 2.4, "#f5ffff"),
-  );
-const road =
-  "M-16 47 Q9 106 97 178 M416 47 Q391 106 303 178 M200 302 a132 76 0 1 1 0 -152 a132 76 0 1 1 0 152 M200 302 V365";
-const park =
-  gradient("grass", ["#5bc844", "#a6ed51", "#80dd35"]) +
-  gradient("water", ["#169adf", "#20cefb", "#71f9ff"]) +
-  gradient(
-    "ceramic",
-    ["#5995d8", "#faffff", "#83aedc"],
-    'x1="0" x2="1" y1="0" y2="0"',
-  ) +
-  rect(0, 0, 400, 360, 0, "url(#grass)") +
-  many(170, (i) =>
-    place(
-      (i * 127) % 400,
-      (i * i * 23) % 357,
-      0.55 + (i % 4) * 0.13,
-      path(
-        "M-5 0 l-3 -5 6 3 2 -6 2 6 5 -2 -3 4Z",
-        i % 2 ? "#74ca38" : "#bbef59",
-      ),
-    ),
-  ) +
-  path(
-    "M0 0H400V46C330 92 278 40 203 59S80 112 0 58Z",
-    "url(#water)",
-    "#f6ebac",
-    6,
-  ) +
-  many(37, (i) =>
-    rect((i * 53) % 400, (i * 17) % 48, 6 + (i % 5) * 3, 2, 1, "#8af4ff"),
-  ) +
-  place(
-    281,
-    -8,
-    0.95,
-    rect(-39, 0, 78, 89, 2, "#935c38") +
-      many(8, (i) =>
-        rect(-39, i * 11, 78, 9, 2, i % 2 ? "#fbb663" : "#ffc779"),
-      ) +
-      [-35, 35]
-        .map(
-          (x) =>
-            rect(x - 3, 0, 7, 86, 2, "#bc653b") +
-            many(
-              3,
-              (i) =>
-                circle(x, 8 + i * 33, 6, "#804133") +
-                circle(x, 5 + i * 33, 6, "#ffe293"),
-            ),
-        )
-        .join(""),
-    8,
-  ) +
-  many(18, (i) =>
-    leaf(
-      i * 23,
-      81 + Math.sin(i * 0.8) * 10,
-      0.8 + (i % 3) * 0.18,
-      i % 2 === 0,
-    ),
-  ) +
-  ["#549e40", "#98a1a1", "#faf8eb", "#c3b99b", "#edd6ac"]
-    .map((c, i) => path(road, "none", c, [70, 66, 61, 53, 50][i]))
-    .join("") +
-  `<ellipse cx="200" cy="226" rx="132" ry="76" fill="none" stroke="#ffedc8" stroke-width="49" stroke-dasharray="23 2"/>` +
-  many(6, (i) => rect(178, 325 + i * 6, 44, 3, 1, "white")) +
-  tree(137, 247, 0.6, true) +
-  tree(257, 232, 0.75) +
-  leaf(255, 247, 0.7, true) +
-  leaf(146, 250, 0.62) +
-  flower(149, 236, 1) +
-  flower(246, 248, 1, "#ff7b88") +
-  flower(154, 255, 0.8, "#ff7bb4") +
-  place(200, 240, 1, pool) +
-  [0, 1]
-    .map(
-      (i) =>
-        `<g transform="${i ? "translate(400 0) scale(-1 1)" : ""}">` +
-        many(7, (j) => leaf(j * 24, 353 + Math.sin(j) * 5, 1.15, j % 2 === 0)) +
-        tree(12, 71, 1.4, true) +
-        tree(62, 74, 0.92) +
-        tree(13, 210, 1.1, true) +
-        tree(63, 330, 1.13) +
-        tree(17, 317, 1.15, true) +
-        leaf(25, 328, 1.1) +
-        flower(93, 323, 1.1) +
-        flower(105, 329, 0.94, "#ff7396") +
-        flower(122, 316, 0.78) +
-        flower(144, 334, 1) +
-        flower(24, 234, 1) +
-        flower(12, 246, 0.9, "#ff9da6") +
-        rect(164, 309, 10, 30, 4, "#8b4850") +
-        rect(164, 315, 10, 8, 1, "white") +
-        circle(169, 308, 6, "#fb5046") +
-        circle(168, 306, 3, "#ffa391") +
-        "</g>",
-    )
-    .join("");
-save("game/park", 400, 360, park);
 const paint = {
   red: ["#e53935", "#ff7767", "#c01632", "#891e38"],
   blue: ["#1e88e5", "#58ccff", "#1356d4", "#173890"],
@@ -204,14 +71,22 @@ for (const [name, [c, hi, mid, lo]] of Object.entries(paint)) {
     gradient("face", [hi, c, c]) +
     gradient("glass", ["#152448", "#27548e", "#64cff3"]) +
     gradient("shine", ["#fffffc", "#fff4af"]);
+  const jacket =
+    rect(4, 16, 16, 11, 4, "url(#shell)", lo, 0.85) +
+    rect(6, 24, 12, 2, 1, "#fff1ca") +
+    rect(12, 17, 1, 6, 0.5, hi);
+  const backpack =
+    rect(1, 15, 7.5, 11, 2.8, "#213057", lo, 0.65) +
+    rect(2, 18, 5.4, 5, 1.5, "#ffb639") +
+    rect(3, 19, 3.5, 1, 0.4, "#fffaf1");
   const bean =
     defs +
     `<radialGradient id="toy" cx=".33" cy=".19" r=".85"><stop stop-color="${hi}"/><stop offset=".5" stop-color="${c}"/><stop offset="1" stop-color="${mid}"/></radialGradient>` +
-    rect(6, 24, 6, 6, 3, lo) +
-    rect(14, 24, 6, 6, 3, lo) +
+    rect(6, 24, 6, 6, 3, "#2a385b") +
+    rect(14, 24, 6, 6, 3, "#2a385b") +
     rect(5, 14, 14, 13, 6, "url(#toy)", lo, 1) +
-    rect(2, 15, 6, 10, 3, mid, lo, 1) +
-    rect(3, 17, 4, 3, 1, hi) +
+    jacket +
+    backpack +
     rect(8, 17, 6, 8, 3, "url(#toy)", lo, 0.8) +
     circle(13, 11, 9, lo) +
     circle(13, 10, 8.6, "url(#toy)") +
@@ -227,11 +102,15 @@ for (const [name, [c, hi, mid, lo]] of Object.entries(paint)) {
       rect(5.4, 24, 6, 6, 3, lo) +
       rect(13, 24, 6, 6, 3, lo) +
       rect(5, 14, 14, 13, 6, "url(#toy)", lo, 1) +
+      jacket +
+      rect(6, 17, 2, 7, 1, "#354365") +
+      rect(16, 17, 2, 7, 1, "#354365") +
       [2, 16.5]
         .map((x) => rect(x, 16, 5.5, 9, 3, "url(#toy)", lo, 0.9))
         .join("") +
       (back
-        ? rect(6, 16, 12, 11, 3, mid, lo, 1) + rect(7, 21, 10, 4, 1, hi)
+        ? rect(6, 16, 12, 11, 3, "#213057", lo, 1) +
+          rect(7, 21, 10, 4, 1, "#ffb639")
         : "") +
       circle(12, 10.6, 9.6, lo) +
       circle(12, 10, 9, "url(#toy)") +
@@ -341,31 +220,6 @@ for (const [name, [c, hi, mid, lo]] of Object.entries(paint)) {
     save("game/" + name + kind, 60, h, bus + trim, 2);
   }
 }
-const icon =
-  gradient("sky", ["#7ef9ff", "#1374ff"]) +
-  gradient("body", ["#ff9862", "#ff3529", "#c91c44"]) +
-  gradient("shield", ["#22325e", "#63d9ff"]) +
-  rect(0, 0, 256, 256, 0, "url(#sky)") +
-  place(
-    128,
-    127,
-    1,
-    rect(-68, 53, 26, 48, 10, "#172d57") +
-      rect(42, 53, 26, 48, 10, "#172d57") +
-      rect(-99, -44, 198, 46, 12, "#d9273a") +
-      rect(-79, -94, 158, 181, 35, "url(#body)", "#991f48", 5) +
-      rect(-66, -60, 132, 82, 18, "url(#shield)", "#991c2c", 5) +
-      path(
-        "M-22 -58L-55 18H-31L0 -58Z M12 -58L-19 18H-10L21 -58Z",
-        "#ffffff55",
-      ) +
-      rect(-26, -82, 52, 14, 6, "white") +
-      rect(-63, 40, 33, 18, 7, "#fffab5") +
-      rect(30, 40, 33, 18, 7, "#fffab5") +
-      rect(-21, 58, 42, 11, 5, "#ffbf20"),
-    -8,
-  );
-save("images/icon", 256, 256, icon, 4);
 // Metro requires static asset paths.
 writeFileSync(
   "src/ui/sprites.ts",
@@ -387,8 +241,19 @@ scenery({
   place,
   many,
   tree,
-  park,
-  icon,
   leaf,
+});
+
+import { station } from "./station.mjs";
+station({
+  save,
+  gradient,
+  rect,
+  oval,
+  circle,
+  path,
+  place,
+  many,
+  tree,
   flower,
 });

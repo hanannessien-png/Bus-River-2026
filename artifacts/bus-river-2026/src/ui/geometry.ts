@@ -1,5 +1,5 @@
 import { horizontal, type Vehicle, type Level } from "../engine/game";
-import { rules } from "../config/levels.config";
+
 export const angles = { U: 0, R: 90, D: 180, L: -90 };
 export function layout(
   width: number,
@@ -8,22 +8,22 @@ export function layout(
   bottom: number,
   level: Level,
   tutorial: boolean,
+  banner = 0,
 ) {
-  const w = Math.min(width, 550, (height - top - bottom - rules.banner) * 0.73),
+  const w = Math.min(width, 610, (height - bottom - banner) * 0.69),
     k = w / 400;
-  const h = height - bottom - rules.banner,
-    play = h - top;
-  const strip = Math.min(w * 0.205, play * 0.12),
-    tray = Math.min(w * 0.265, play * 0.155),
-    park = top + Math.min(play * 0.362, w * 0.76);
+  const h = height - bottom - banner;
+  const park = Math.min(h * 0.317, 307 * k),
+    strip = Math.min(h * 0.133, 118 * k),
+    tray = Math.min(103 * k, h * 0.127);
   const y = park + strip,
     board = h - y - tray,
-    help = tutorial ? Math.min(43 * k, board * 0.16) : 0;
+    help = tutorial ? Math.min(40 * k, board * 0.16) : 0;
   const cell = Math.min(
-      (board - 24 * k - help) / level.rows,
-      (w - 48 * k) / level.cols,
+      (board - 22 * k - help) / level.rows,
+      ((w - 22 * k) / level.cols) * 1.18,
     ),
-    cw = Math.min((w - 48 * k) / level.cols, cell * 1.19);
+    cw = Math.min((w - 22 * k) / level.cols, cell * 1.18);
   const x0 = (w - cw * level.cols) / 2,
     y0 = y + (board - help - cell * level.rows) / 2;
   function vehicle(v: Vehicle) {
@@ -41,11 +41,11 @@ export function layout(
     };
   }
   const bay = (slot: number) => ({
-    x: w * (0.04 + 0.115 * (slot + 0.5)),
-    y: park + strip * 0.46,
+    x: w * (0.073 + 0.10675 * (slot + 0.5)),
+    y: park + strip * 0.475,
     thick: Math.min(29 * k, strip * 0.38),
-    long: strip * 0.65,
-    angle: 10,
+    long: Math.min(60 * k, strip * 0.57),
+    angle: -19,
   });
   return {
     h,
@@ -60,7 +60,7 @@ export function layout(
     bay,
     help,
     top,
-    roadH: park - top + Math.min(40 * k, play * 0.055),
+    bottom,
   };
 }
 export type Layout = ReturnType<typeof layout>;

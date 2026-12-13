@@ -1,0 +1,16 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "1LuTAh1oZei0pLPZcFu3j"
+uri = "file://attached_assets/bus-river-station-preview.jpg"
+type = "image"
+title = "Bus River 2026 — شاشة الفتح والركوب"
+description = "لقطتان من المعاينة: شاشة الفتح الجديدة، ولقطة ثابتة من المستوى الثاني أثناء ركوب ثلاث مجموعات بالتوازي."
+logical_id = "aaceeef0-b294-46d6-8999-763383f2a9ed"
+content_hash = "sha256:5ae3cabf2ad5dc9f12ad4d76581a3a24ce8d3bf0772149c3a2028973c33ce551"
+size = 243630
+mtime_ms = 1797179881511
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:b25d7389-279b-4c2a-832c-7baf151cb022/aaceeef0-b294-46d6-8999-763383f2a9ed/4ce80ba6-ba61-4220-a277-f5f872d6fd5a"
+storage_version_token = "1797179888092840"
+content_type = "image/jpeg"

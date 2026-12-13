@@ -9,75 +9,9 @@ export function scenery({
   place: T,
   many: N,
   tree,
-  park,
-  icon,
   leaf,
-  flower,
 }) {
-  const shine =
-    '<radialGradient id="light" cx="32%" cy="20%" r="80%"><stop stop-color="white" stop-opacity=".45"/><stop offset=".55" stop-color="white" stop-opacity="0"/><stop offset="1" stop-color="#0a1d5e" stop-opacity=".22"/></radialGradient>';
   const lighting = `<defs><filter id="blur"><feGaussianBlur stdDeviation="2"/></filter></defs>`;
-  const details =
-    lighting +
-    shine +
-    N(14, (i) =>
-      T(
-        33 + ((i * 97) % 335),
-        312 + ((i * 43) % 38),
-        0.55,
-        flower(0, 0, 1, i % 2 ? "#ff89a0" : "#fffab6"),
-      ),
-    ) +
-    [0, 1]
-      .map((i) =>
-        T(
-          i ? 356 : 44,
-          275,
-          0.72,
-          R(-2, -47, 4, 50, 2, "#164774") +
-            O(0, 3, 6, 3, "#446846") +
-            R(-4, -8, 8, 11, 3, "#1b5189") +
-            R(-9, -59, 18, 17, 5, "#153762") +
-            R(-6, -57, 12, 12, 3, "#ffe189") +
-            C(0, -53, 5, "#fffabc") +
-            P("M-12 -59L0 -69 12 -59Z", "#355f92") +
-            C(0, -68, 3, "#ffd960"),
-        ),
-      )
-      .join("") +
-    N(5, (i) => O(112 + i * 21, 35 + (i % 2) * 11, 8, 1.2, "#f9ffff"));
-  const parks = [
-    ["park", "#96e443", "#48c959", "#71d23d", "#96df42", "#ffffff", 0],
-    ["night", "#638cb1", "#235478", "#286988", "#49789e", "#182055", 0.55],
-    ["spring", "#a9ec79", "#39c78c", "#ff8ab1", "#ffc8de", "#ff91d5", 0.08],
-    ["summer", "#ffec86", "#4cc598", "#1acf83", "#ade238", "#fff08d", 0.11],
-    ["autumn", "#f7c952", "#df8835", "#fc6838", "#ffba3b", "#ff7334", 0.12],
-    ["winter", "#f5fdff", "#afdeff", "#8dcaff", "#f2faff", "#67a4e7", 0.11],
-  ];
-  for (const [i, [key, a, b, c, d, t, o]] of parks.entries()) {
-    const scene =
-      park
-        .replaceAll("#a6ed51", a)
-        .replaceAll("#80dd35", b)
-        .replaceAll("#5bc844", b)
-        .replaceAll("#7bdc36", c)
-        .replaceAll("#aeed47", d)
-        .replaceAll("#23b659", c)
-        .replaceAll("#54d74b", d) +
-      details +
-      `<rect width="400" height="360" fill="${t}" opacity="${o}"/>` +
-      (i === 5 || i === 1
-        ? N(60, (j) =>
-            C(
-              (j * 67) % 398,
-              (j * 93) % 350,
-              (j % 2) + 1,
-              i === 1 ? "#ffe59a" : "white",
-            ),
-          )
-        : "");
-    save("game/" + key, 400, 360, scene, 2.4);
-  }
   const cloud = (x, y, k) =>
     T(
       x,
@@ -221,7 +155,6 @@ export function scenery({
     P("M-4 304L410 270V540H-4Z", "url(#road)", "white", 7) +
     N(9, (i) => P(`M${i * 55 - 30} 430l29 -7 -25 18 -30 6Z`, "#aec6e9")) +
     N(16, (i) => leaf(i * 28 - 20, 508 + Math.sin(i * 0.7) * 17, 1.7, i % 2));
-  save("images/title", 400, 520, background + T(-8, 0, 1.04, bus), 2.5);
   save("images/adaptive", 400, 400, T(20, -44, 0.92, bus), 2.56);
   save(
     "images/icon",

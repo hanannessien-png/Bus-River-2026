@@ -1,0 +1,21 @@
+// "Lagoon Sunset" palette for the opening screen.
+export const hp = {
+  plum: "#3b1450",
+  plumSoft: "#5a2470aa",
+  plumGlass: "#3b1450cc",
+  plumVeil: "#3b145088",
+  skyVeil: "#ff8a5c55",
+  cream: "#fff6e6",
+  sun: "#ffc23a",
+  sunLight: "#ffe89a",
+  tangerine: "#ff7a2f",
+  ember: "#c8461e",
+  coral: "#ff4f6d",
+  ruby: "#e8193c",
+  lagoon: "#14c2c7",
+  teal: "#0f8f9e",
+  cloud: "#fff3eacc",
+  glint: "#fffbe0",
+  glintSoft: "#ffffff55",
+  shade: "#2a0c3a66",
+};

@@ -55,7 +55,9 @@ function place(
           if (occupied[y * cols + x]) break;
           if (++run < v.length) continue;
           const rank =
-            r() * 3.7 - Math.abs(limit * 0.5 - (run - v.length * 0.5)) * 0.9;
+            r() * 3.7 -
+            Math.abs(limit * 0.5 - (run - v.length * 0.5)) * 0.28 -
+            Math.abs(line - ((vert ? cols : rows) - 1) * 0.5) * 0.25;
           if (rank > score) {
             score = rank;
             best = {
@@ -76,26 +78,16 @@ function place(
   return board;
 }
 function params(n: number) {
-  const bands = [
-    [2, 10, 5, 5, 6, 3, 7, 7, 12, 4],
-    [11, 40, 7, 7, 12, 4, 9, 9, 22, 5],
-    [41, 100, 9, 9, 22, 5, 12, 10, 34, 7],
-    [101, 200, 12, 10, 34, 7, 15, 11, 50, 8],
-  ];
-  const a = bands.find((b) => n <= b[1]) ?? bands[3];
-  const f = Math.min(1, (n - a[0]) / (a[1] - a[0]));
-  const [cols, rows, count, colors] = a
-    .slice(2, 6)
-    .map((v, i) => Math.round(v + (a[i + 6] - v) * f));
-  return {
-    cols,
-    rows,
-    count: Math.min(
-      count - (n > 200 ? n % 5 : 0),
-      Math.floor(0.31 * cols * rows),
-    ),
-    colors,
-  };
+  const stage = Math.min(1, Math.max(0, (n - 2) / 198));
+  const count =
+    n > 200
+      ? 50 - (n % 5)
+      : n === 2
+        ? 44
+        : n === 200
+          ? 50
+          : 40 + Math.floor(stage * 7) + ((n * 7) % 4);
+  return { cols: 15, rows: 11, count, colors: n < 9 ? 6 : n < 32 ? 7 : 8 };
 }
 export function generate(n: number, budget = 400): Level {
   const until = Date.now() + budget,
@@ -130,10 +122,12 @@ export function generate(n: number, budget = 400): Level {
     if (!vehicles) continue;
     const queue: Color[] = [];
     for (let j = 0; j < count;) {
-      const group = n < 6 ? 1 : n < 22 ? 2 : n < 62 ? 3 : 4;
+      // Early puzzles teach leaving space for a second colour, then require 3–4 buses.
+      const group = n < 7 ? (j % 7 === 0 ? 3 : 2) : n < 32 ? 3 : 4;
       const set = shuffle(cars.slice(j, j + group), r);
       j += group;
-      const split = n > 14 && r() < Math.min(0.9, n / 110);
+      const split =
+        set.length > 1 && (j === group || r() < Math.min(0.88, 0.23 + n / 140));
       for (const v of set)
         queue.push(
           ...Array<Color>(split ? v.seats / 2 : v.seats).fill(v.color),
@@ -145,23 +139,26 @@ export function generate(n: number, budget = 400): Level {
     const level = { cols, rows, vehicles, queue };
     if (solve(start(level), until - Date.now()).solvable) return level;
   }
-  // Guaranteed small, unblocked layout for a slow phone, also seeded.
-  const simple = Array.from({ length: 6 }, (_, id): Vehicle => ({
-    id,
-    dir: id % 2 ? "R" : "L",
-    x: id % 2 ? 3 : 0,
-    y: Math.floor(id / 2) * 2,
-    color: (Object.keys(paint) as Color[])[(n + id) % 8],
-    kind: "mini",
-    seats: 6,
-    length: 2,
-  }));
-  return {
-    cols: 5,
-    rows: 5,
-    vehicles: simple,
-    queue: simple.flatMap((v) => Array<Color>(6).fill(v.color)),
-  };
+  // Constant-time fallback: outward-facing paired lanes, still a dense puzzle.
+  const vehicles = Array.from({ length: count }, (_, id): Vehicle => {
+    const band = Math.floor(id / 20),
+      left = id % 2 === 0;
+    return {
+      id,
+      dir: left ? "L" : "R",
+      x: left ? band * 2 : 13 - band * 2,
+      y: Math.floor((id % 20) / 2),
+      color: (Object.keys(paint) as Color[])[(n + id * 3) % colors],
+      kind: "mini",
+      length: 2,
+      seats: 6,
+    };
+  });
+  const queue: Color[] = [];
+  for (let j = 0; j < count; j += 3)
+    for (const v of vehicles.slice(j, j + 3).reverse())
+      queue.push(...Array<Color>(6).fill(v.color));
+  return { cols, rows, vehicles, queue };
 }
 export function jumble(s: Session) {
   const until = Date.now() + 400,

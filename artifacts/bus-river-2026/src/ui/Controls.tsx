@@ -57,7 +57,7 @@ export function Button({
   );
 }
 export function Hud({ g, p }: { g: Layout; p: Play }) {
-  const size = Math.min(51 * g.k, (g.park - g.top) * 0.214);
+  const size = Math.min(44 * g.k, (g.park - g.top) * 0.28);
   return (
     <View style={[s.hud, { top: g.top + 3 }]} pointerEvents="box-none">
       <View style={{ gap: size * 0.18, alignItems: "center" }}>
@@ -75,21 +75,23 @@ export function Hud({ g, p }: { g: Layout; p: Play }) {
           onPress={() => p.offer("hint")}
         />
       </View>
-      <View style={[s.sign, { height: size * 1.03, minWidth: 156 * g.k }]}>
-        <LinearGradient colors={ink.blue} style={[s.signFace, s.gloss]}>
-          <View style={s.bolt} />
-          <Text
-            style={[
-              s.text,
-              s.depth,
-              { fontSize: size * 0.58, lineHeight: size * 0.73 },
-            ]}
-          >
-            {en.level(p.run.index + 1)}
-          </Text>
-          <View style={s.bolt} />
-        </LinearGradient>
-      </View>
+      <Text
+        style={[
+          s.text,
+          {
+            fontSize: Math.min(
+              size * 0.59,
+              Math.max(16, (g.park * 0.49 - g.top) * 0.78),
+            ),
+            lineHeight: size * 1.03,
+            textShadowRadius: 3,
+            textShadowColor: ink.navy,
+            textShadowOffset: { width: 0, height: 2 },
+          },
+        ]}
+      >
+        {en.level(p.run.index + 1)}
+      </Text>
       <Button
         name="pause"
         label={en.pause}
@@ -140,7 +142,7 @@ export function Power({ index, size }: { index: number; size: number }) {
   );
 }
 export function Tray({ g, p }: { g: Layout; p: Play }) {
-  const h = g.tray * 0.74;
+  const h = g.tray * 0.71;
   return (
     <View style={[s.tray, { top: g.y + g.board, height: g.tray }]}>
       {economy.boosters.map((level, i) => {
@@ -156,7 +158,7 @@ export function Tray({ g, p }: { g: Layout; p: Play }) {
               s.tile,
               s.raised,
               {
-                width: h * 1.12,
+                width: h * 1.28,
                 height: h,
                 transform: [{ scale: pressed ? 0.93 : 1 }],
               },
@@ -195,7 +197,7 @@ const s = StyleSheet.create({
     width: "100%",
     flexDirection: "row",
     justifyContent: "space-between",
-    paddingHorizontal: "4%",
+    paddingHorizontal: "2.4%",
     zIndex: 9,
   },
   round: { borderRadius: 99 },
@@ -235,35 +237,10 @@ const s = StyleSheet.create({
     textShadowRadius: 1,
     textShadowOffset: { width: 0, height: 2 },
   },
-  sign: {
-    borderRadius: 21,
-    backgroundColor: ink.button,
-    borderWidth: 2.6,
-    borderColor: ink.navy,
-    paddingBottom: 4,
-  },
-  signFace: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 10,
-    gap: 9,
-    borderRadius: 18,
-  },
-  bolt: {
-    width: 8,
-    height: 8,
-    borderRadius: 6,
-    backgroundColor: ink.gold,
-    borderBottomColor: ink.copper,
-    borderBottomWidth: 2,
-  },
   tray: {
     width: "100%",
     position: "absolute",
-    backgroundColor: ink.tray,
-    borderTopWidth: 4,
-    borderColor: ink.navyFade,
+
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-evenly",

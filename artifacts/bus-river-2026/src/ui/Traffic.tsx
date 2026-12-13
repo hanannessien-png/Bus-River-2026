@@ -15,7 +15,7 @@ import { ink } from "../../constants/colors";
 import type { Play } from "./usePlay";
 import type { Layout } from "./geometry";
 import type { Vehicle } from "../engine/game";
-import { paint } from "../config/levels.config";
+import { paint, rules } from "../config/levels.config";
 import { sprites } from "./sprites";
 import { en } from "../i18n/en";
 import { Mark } from "./Parade";
@@ -230,11 +230,11 @@ function Moving({ g, p }: { g: Layout; p: Play }) {
   if (step.kind === "board") return null;
   const leaving = step.kind === "leave",
     base = leaving ? end : from;
-  const x = v.dir === "L" ? 0 : v.dir === "R" ? g.w : from.x,
+  const x = v.dir === "L" ? 8 * g.k : v.dir === "R" ? g.w - 8 * g.k : from.x,
     y = v.dir === "D" ? g.y + g.board : v.dir === "U" ? g.y : from.y;
   const side = x < g.w / 2 ? 8 * g.k : g.w - 8 * g.k;
   const routeX = leaving
-    ? [end.x, end.x + 10 * g.k, g.w * 0.8, g.w + 60]
+    ? [end.x, end.x - 10 * g.k, g.w * 0.2, -60]
     : [
         from.x,
         x,
@@ -253,6 +253,24 @@ function Moving({ g, p }: { g: Layout; p: Play }) {
         end.y - 3,
         end.y,
       ];
+  // Follow the bends instead of sliding sideways along the side lanes.
+  const pathX = bends(routeX),
+    pathY = bends(routeY);
+  let heading = base.angle;
+  const directions = pathX.map((_, i) => {
+    const past = Math.max(i - 2, 0),
+      future = Math.min(i + 2, pathX.length - 1);
+    const dx = pathX[future] - pathX[past],
+      dy = pathY[future] - pathY[past];
+    const target =
+      i === 0
+        ? base.angle
+        : !leaving && i >= pathX.length - 4
+          ? end.angle
+          : (Math.atan2(dx, -dy) * 180) / Math.PI;
+    heading += ((target - heading + 900) % 360) - 180;
+    return heading + "deg";
+  });
   const scale = (s: number) =>
     leaving ? 1 : track([0.97, 0.7, 0.43, s * 0.9, s * 1.12, s]);
   return (
@@ -264,14 +282,12 @@ function Moving({ g, p }: { g: Layout; p: Play }) {
         left: -base.thick / 2,
         top: -base.long / 2,
         transform: [
-          { translateX: track(bends(routeX)) },
-          { translateY: track(bends(routeY)) },
+          { translateX: track(pathX) },
+          { translateY: track(pathY) },
           {
             rotate: p.progress.interpolate({
-              inputRange: [0, 0.23, 0.76, 1],
-              outputRange: leaving
-                ? ["10deg", "35deg", "90deg", "90deg"]
-                : [from.angle + "deg", from.angle + "deg", "0deg", "10deg"],
+              inputRange: pathX.map((_, i) => i / (pathX.length - 1)),
+              outputRange: directions,
             }),
           },
           { scaleX: scale(end.thick / base.thick) },
@@ -290,8 +306,21 @@ export default function Traffic({ g, p }: { g: Layout; p: Play }) {
   const help = active?.kind === "board" ? 1 : active?.kind === "leave" ? 2 : 0;
   return (
     <>
+      <LinearGradient
+        colors={[ink.asphaltTop, ink.asphaltTop, ink.asphaltEnd]}
+        locations={[0, 0.43, 1]}
+        style={{
+          position: "absolute",
+          height: g.strip + 1,
+          top: g.park - 1,
+          width: g.w,
+        }}
+      />
       <View
-        style={[styles.parking, { height: g.strip, top: g.park, width: g.w }]}
+        style={[
+          styles.parking,
+          { zIndex: 2, height: g.strip, top: g.park, width: g.w },
+        ]}
       >
         {Array.from({ length: 8 }, (_, i) => {
           const vip = i === 0,
@@ -306,22 +335,31 @@ export default function Traffic({ g, p }: { g: Layout; p: Play }) {
               style={[
                 styles.slot,
                 {
-                  width: g.w * 0.098,
-                  height: g.strip * 0.77,
-                  borderColor: vip ? ink.gold : extra ? ink.mint : ink.line,
-                  borderStyle: extra ? "dashed" : "solid",
-                  backgroundColor: vip
-                    ? ink.honey
+                  width: g.w * 0.078,
+                  height: Math.min(63 * g.k, g.strip * 0.62),
+                  borderColor: vip
+                    ? ink.gold
                     : extra
-                      ? ink.emerald
-                      : ink.parking,
+                      ? ink.bayGreen
+                      : ink.bayLine,
+
+                  backgroundColor: ink.bay,
                 },
               ]}
             >
               {vip ? (
                 <>
-                  <M name="crown" size={21 * g.k} color={ink.gold} />
-                  <Text style={[styles.vip, { fontSize: 13 * g.k }]}>
+                  <Text
+                    style={[
+                      styles.vip,
+                      {
+                        fontSize: 15 * g.k,
+                        transform: [{ rotate: "90deg" }],
+                        width: 50,
+                        textAlign: "center",
+                      },
+                    ]}
+                  >
                     {en.vip}
                   </Text>
                 </>
@@ -332,50 +370,25 @@ export default function Traffic({ g, p }: { g: Layout; p: Play }) {
           );
         })}
       </View>
-      <View style={[styles.floor, { height: g.board, top: g.y, width: g.w }]}>
+      <View
+        style={[
+          styles.floor,
+          { height: g.board + g.tray + 1, top: g.y - 1, width: g.w },
+        ]}
+      >
         <LinearGradient
-          colors={["#a8b3d3", "#e1e6f9", "#c8d2ee"]}
+          colors={[ink.floorStart, ink.lot, ink.floorEnd]}
           style={StyleSheet.absoluteFill}
         />
-        <View style={styles.inner} />
-        {[0, 1].map((i) => (
-          <View
-            key={i}
-            style={{
-              position: "absolute",
-              top: "43%",
-              left: i ? "94%" : "2%",
-              opacity: 0.5,
-            }}
-          >
-            <M
-              name={i ? "chevron-double-right" : "chevron-double-left"}
-              size={g.k * 18}
-              color={ink.white}
-            />
-          </View>
-        ))}
-        {[true, false].map((left) => (
-          <View
-            key={String(left)}
-            style={[styles.curb, left ? { left: 0 } : { right: 0 }]}
-          >
-            {Array.from({ length: 9 }, (_, i) => (
-              <View
-                key={i}
-                style={{
-                  flex: 1,
-                  backgroundColor: i % 2 ? ink.curb : ink.white,
-                }}
-              />
-            ))}
-          </View>
-        ))}
         {first && (
           <View
             style={[
               styles.bubble,
-              { height: g.help, bottom: g.k * 8, paddingHorizontal: 16 * g.k },
+              {
+                height: g.help,
+                bottom: g.tray + g.k * 5,
+                paddingHorizontal: 16 * g.k,
+              },
             ]}
           >
             <Text
@@ -405,14 +418,18 @@ export default function Traffic({ g, p }: { g: Layout; p: Play }) {
         const pos = g.bay(slot);
         return (
           <View
-            key={slot}
+            key={slot + ":" + v.id + ":" + left}
             pointerEvents="none"
             style={[
               styles.center,
-              { left: pos.x - pos.thick / 2, top: pos.y - pos.long / 2 },
+              {
+                zIndex: 3,
+                left: pos.x - pos.thick / 2,
+                top: pos.y - pos.long / 2,
+              },
             ]}
           >
-            <View style={{ transform: [{ rotate: "10deg" }] }}>
+            <View style={{ transform: [{ rotate: "-19deg" }] }}>
               <Toy p={p} v={v} thick={pos.thick} long={pos.long} />
             </View>
             <View style={[styles.seats, { backgroundColor: paint[v.color] }]}>
@@ -421,24 +438,25 @@ export default function Traffic({ g, p }: { g: Layout; p: Play }) {
           </View>
         );
       })}
-      {active?.times && (
+      {Array.from(new Set(active?.slots)).map((slot) => (
         <View
+          key={slot}
           pointerEvents="none"
           style={{
             position: "absolute",
-            left: door(active.target.slot, g).x - 6,
-            top: door(active.target.slot, g).y - 6,
+            left: door(slot, g).x - 5 * g.k,
+            top: door(slot, g).y - 6 * g.k,
             zIndex: 4,
-            width: 12,
-            height: 15,
+            width: 10 * g.k,
+            height: 13 * g.k,
             borderRadius: 3,
             borderWidth: 2,
             borderColor: ink.yellow,
             backgroundColor: ink.navy,
-            transform: [{ rotate: "10deg" }],
+            transform: [{ rotate: "-19deg" }],
           }}
         />
-      )}
+      ))}
       <Moving p={p} g={g} />
     </>
   );
@@ -449,12 +467,13 @@ function Seats({ p, slot, left }: { p: Play; slot: number; left: number }) {
     [n, setN] = React.useState(0);
   useEffect(() => {
     setN(0);
-    if (!times || !active || active.target.slot !== slot) return;
+    if (!times || !active?.slots?.includes(slot)) return;
     let prev = 0;
     const id = p.progress.addListener(({ value }) => {
       const count = times.filter(
-        (t) =>
-          t + active.ms - times[times.length - 1] - 36 <= value * active.ms,
+        (t, j) =>
+          active.slots?.[j] === slot &&
+          t + rules.walk - 36 <= value * active.ms,
       ).length;
       if (count !== prev) {
         prev = count;
@@ -498,19 +517,18 @@ const styles = StyleSheet.create({
   },
   parking: {
     position: "absolute",
-    backgroundColor: ink.asphalt,
+
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: "4.8%",
-    borderColor: ink.parking,
-    borderTopWidth: 4,
-    borderBottomWidth: 4,
+    paddingHorizontal: "8.74%",
+    paddingBottom: "1.2%",
   },
   slot: {
-    borderRadius: 7,
-    borderWidth: 2.4,
-    transform: [{ skewX: "-10deg" }],
+    zIndex: 2,
+    borderRadius: 5,
+    borderWidth: 2,
+    transform: [{ rotate: "-19deg" }],
     alignItems: "center",
     justifyContent: "center",
   },
@@ -538,18 +556,9 @@ const styles = StyleSheet.create({
     position: "absolute",
     backgroundColor: ink.lot,
     alignItems: "center",
-    borderTopWidth: 4,
-    borderColor: ink.curb,
+    borderTopWidth: 2,
+    borderColor: ink.edge,
   },
-  inner: {
-    position: "absolute",
-    inset: 10,
-    borderWidth: 2,
-    borderRadius: 18,
-    borderColor: ink.paint,
-    borderStyle: "dashed",
-  },
-  curb: { position: "absolute", height: "100%", width: 6 },
   bubble: {
     position: "absolute",
     alignItems: "center",

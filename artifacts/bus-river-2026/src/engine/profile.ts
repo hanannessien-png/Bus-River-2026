@@ -208,6 +208,22 @@ export function decode(text: string | null): Profile {
       !p.stats.length
     )
       return base;
+    // Retain any in-progress puzzle verbatim; upgrade untouched old layouts in place.
+    if (
+      p.index > 0 &&
+      s.level.vehicles.length < 40 &&
+      !s.history.length &&
+      s.now.status === "playing" &&
+      !s.now.head &&
+      !s.now.parked.length
+    ) {
+      const dense = start(levelAt(p.index));
+      p.session = {
+        ...s,
+        level: dense.level,
+        now: { ...dense.now, charges: s.now.charges, extras: s.now.extras },
+      };
+    }
     return tick(p);
   } catch {
     return base;

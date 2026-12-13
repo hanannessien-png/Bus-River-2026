@@ -10,7 +10,7 @@ import {
 import type { Layout } from "./geometry";
 import type { Play } from "./usePlay";
 import { en } from "../i18n/en";
-import { rules } from "../config/levels.config";
+import { rules, paint } from "../config/levels.config";
 import { ink } from "../../constants/colors";
 import { Parade } from "./Parade";
 export const parks = [
@@ -29,9 +29,9 @@ export default function Park({ g, p }: { g: Layout; p: Play }) {
     initial = useRef(0);
   const offset =
       head === browse.head
-        ? Math.min(browse.n, Math.max(0, total - rules.visible))
+        ? Math.min(browse.n, Math.max(0, total - rules.visible + 18))
         : 0,
-    max = Math.max(0, total - rules.visible);
+    max = Math.max(0, total - rules.visible + 18);
   const startOffset = useRef(0);
   React.useLayoutEffect(() => {
     startOffset.current = offset;
@@ -50,7 +50,7 @@ export default function Park({ g, p }: { g: Layout; p: Play }) {
             head,
             n: Math.max(
               0,
-              Math.min(max, initial.current - Math.round(d / (5 * g.k))),
+              Math.min(max, initial.current - Math.round(d / (1.3 * g.k))),
             ),
           });
         },
@@ -60,14 +60,15 @@ export default function Park({ g, p }: { g: Layout; p: Play }) {
   const browsing = !p.active ? offset : 0;
   return (
     <>
-      <View style={{ height: g.park, overflow: "hidden" }}>
+      <View style={{ height: g.park, zIndex: 1 }}>
         <Image
+          pointerEvents="none"
           source={parks[p.run.theme]}
           resizeMode="stretch"
           style={{
             width: g.w,
-            height: g.roadH,
-            bottom: 0,
+            height: (g.park * 312) / 264,
+            top: 0,
             position: "absolute",
           }}
         />
@@ -88,11 +89,25 @@ export default function Park({ g, p }: { g: Layout; p: Play }) {
         motion={p.run.motion}
         low={p.low}
       />
-      {max > 0 && (
+      {!browsing && !p.active && queue[head] && (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.indicator,
+            {
+              width: g.k * 28,
+              height: g.k * 10,
+              top: g.park * 0.956,
+              backgroundColor: paint[queue[head]],
+            },
+          ]}
+        />
+      )}
+      {browsing > 0 && (
         <Pressable
           accessibilityLabel={en.front}
           testID="queue-front"
-          style={[styles.front, { top: g.park - g.roadH * 0.405 }]}
+          style={[styles.front, { top: g.park * 0.5 }]}
           onPress={() => setBrowse({ head, n: 0 })}
         >
           <Text style={styles.label}>
@@ -104,6 +119,14 @@ export default function Park({ g, p }: { g: Layout; p: Play }) {
   );
 }
 const styles = StyleSheet.create({
+  indicator: {
+    position: "absolute",
+    alignSelf: "center",
+    zIndex: 8,
+    borderRadius: 7,
+    borderColor: ink.white,
+    borderWidth: 1.6,
+  },
   drag: { ...StyleSheet.absoluteFill, touchAction: "none" } as any,
   front: {
     position: "absolute",

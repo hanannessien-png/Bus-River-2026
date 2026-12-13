@@ -7,3 +7,9 @@ Read docs/SPEC.md before working on each phase, and continue through all phases 
 **Why:** The user confirmed these choices before implementation. The original document is intentionally verbatim, including a conflicting sample ID instruction.
 
 **How to apply:** Treat these answers as overrides in later phases. Never import the sample identifiers from the source brief into the game.
+
+The owner replaced the initial screen and difficulty brief: «الشاشة كاملة», «محطة متحركة وزر لعب», «تفاصيل أكتر وملابس وشنط», «مجموعات تركب كذا أتوبيس معًا», «٤٠–٥٠ زي الصورة فورًا» after the tutorial, «تخطيط الخروج وترتيب الألوان», and banner space «تظهر بس مع الإعلان». They prefer all consequential questions together before a coordinated implementation.
+
+**Why:** The owner found the segmented layout, sparse garage and simple opening unconvincing. Their supplied screenshot and video show the two incoming arms, loop, open curb and slanted waiting bays as one physical scene.
+
+**How to apply:** These choices override the original level-density bands and permanently reserved banner. Maintain accurate queue assignments and saved puzzles when evolving parallel boarding or changing level generation.

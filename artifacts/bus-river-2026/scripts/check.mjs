@@ -24,7 +24,7 @@ import {
 } from "../src/engine/profile.ts";
 import { rules } from "../src/config/levels.config.ts";
 import { layout } from "../src/ui/geometry.ts";
-import { group, launches, ring, door, location } from "../src/ui/path.ts";
+import { group, enqueue, launches, door, timeline } from "../src/ui/path.ts";
 import { jumble, generate } from "../src/generator/index.ts";
 import { solve } from "../src/solver/index.ts";
 const initial = fresh(),
@@ -42,7 +42,7 @@ const res = move(one, 0);
 assert.equal(res.game.now.parked[0].left, 6);
 assert.equal(move(res.game, 0).game, res.game);
 assert.equal(res.game.now.head, 6);
-assert.equal(group(res.steps)[1].ms, 1250 + rules.walk);
+assert.equal(group(res.steps)[1].ms, 5 * rules.boarding + rules.walk);
 const resume = decode(JSON.stringify(afterMove(initial, res.game, res.steps)));
 assert.deepEqual(resume.session, res.game);
 assert.deepEqual(undo(resume.session).now, one.now);
@@ -149,47 +149,102 @@ for (const [width, height, top, bottom] of [
           b.y + b.height / 2 <= g.y + g.board - g.help,
       );
     }
-    assert(g.y + g.board + g.tray <= height - bottom - 49.9);
+    assert(Math.abs(g.y + g.board + g.tray - (height - bottom)) < 0.01);
+    const loaded = layout(width, height, top, bottom, l, n === 0, rules.banner);
+    assert(
+      Math.abs(
+        loaded.y +
+          loaded.board +
+          loaded.tray -
+          (height - bottom - rules.banner),
+      ) < 0.01,
+    );
+    if (n > 0) assert(l.vehicles.length >= 40 && l.vehicles.length <= 50);
   }
   const g = layout(width, height, top, bottom, heavy, false);
   const times = launches(20);
-  assert.equal(times[1], 250);
-  assert.equal(times[7] - times[6], 100);
-  const finalMs = times[19] + rules.walk;
+  assert.equal(times[1], rules.boarding);
+  assert.equal(times[7] - times[6], rules.fast);
+  const ms = times[19] + rules.walk;
   for (let slot = 0; slot <= 7; slot++) {
+    const at = timeline(0, { ms, times, slots: Array(20).fill(slot) }),
+      after = timeline(20);
     const end = door(slot, g);
     for (let i = 0; i < 20; i++) {
-      const launch = location(i, times[i], times, slot, g);
-      assert.equal(launch.x, ring(0, g).x);
-      assert.equal(launch.y, ring(0, g).y);
-      const last = location(i, times[i] + rules.walk, times, slot, g);
+      const last = at(i, times[i] + rules.walk, g);
       assert(Math.hypot(last.x - end.x, last.y - end.y) < 1e-8);
       assert.equal(last.opacity, 0);
+      const waiting = at(i, 0, g),
+        start = timeline(0)(i, 0, g);
+      assert.equal(waiting.x, start.x);
+      assert.equal(waiting.y, start.y);
     }
-    for (let i = 20; i < 44; i++) {
-      const last = location(i, finalMs, times, slot, g);
-      assert.equal(last.x, ring(i - 20, g).x);
-      assert.equal(last.y, ring(i - 20, g).y);
+    for (let i = 20; i < 200; i++) {
+      const a = at(i, ms, g),
+        b = after(i, 0, g);
+      assert.equal(a.x, b.x);
+      assert.equal(a.y, b.y);
     }
   }
 }
+const seq = enqueue(group(res.steps), group(move(res.game, 1).steps));
+assert.equal(seq[0].kind, "park");
+assert.equal(seq[1].kind, "park");
+const mixedWave = seq[2];
+assert.equal(mixedWave.kind, "board");
+assert.deepEqual([...new Set(mixedWave.slots)], [1, 2]);
+assert(mixedWave.times[6] < mixedWave.times[0] + rules.walk);
+assert.equal(mixedWave.before.parked.length, 2);
+let parallel = 0;
+for (let i = 0; i < 200; i++) {
+  let game = start(levelAt(i));
+  for (const id of solve(game).line) {
+    const { steps, game: next } = move(game, id),
+      waves = group(steps);
+    assert.deepEqual(
+      waves.flatMap((w) => w.slots ?? []),
+      steps.filter((s) => s.kind === "board").map((s) => s.target.slot),
+    );
+    assert.deepEqual(
+      waves.filter((w) => w.kind === "leave").map((w) => w.target.v.id),
+      steps.filter((s) => s.kind === "leave").map((s) => s.target.v.id),
+    );
+    for (const wave of waves) {
+      if (wave.kind !== "board") continue;
+      if (new Set(wave.slots).size > 1) parallel++;
+      assert.equal(wave.times.length, wave.slots.length);
+      const counts = new Map();
+      for (let j = 0; j < wave.slots.length; j++) {
+        const slot = wave.slots[j],
+          target = wave.before.parked.find((b) => b.slot === slot);
+        assert.equal(target.v.color, wave.before.queue[wave.before.head + j]);
+        counts.set(slot, (counts.get(slot) ?? 0) + 1);
+        assert(counts.get(slot) <= target.left);
+      }
+    }
+    game = next;
+  }
+}
+assert(parallel > 0);
+const legacy = { ...initial, index: 1, started: true, coins: 189 };
+assert.equal(decode(JSON.stringify(legacy)).session.now.board.length, 44);
+const ongoing = { ...legacy, session: res.game };
+const restored = decode(JSON.stringify(ongoing));
+assert.deepEqual(restored.session, res.game);
+assert.equal(restored.coins, 189);
 console.log(
-  "Path: 8 doors × 20 arrivals × 4 screen sizes, every following rider continuous at rest. Board bounds: 800 layouts OK",
-);
-const before = performance.now();
-let peak = 0;
-const queue = Array.from(
-  { length: 500 },
-  (_, i) => heavy.queue[i % heavy.queue.length],
+  `Parallel waves: ${parallel}; checked all 200 solution timelines, old saves, dynamic banners and 8 doors at 4 sizes.`,
 );
 const g = layout(360, 740, 32, 24, heavy, false),
-  t = launches(20);
+  positions = timeline(0, mixedWave);
+const before = performance.now();
+let peak = 0;
 for (let frame = 0; frame < 1000; frame++) {
-  const now = performance.now();
-  for (let i = 0; i < Math.min(queue.length, 44); i++)
-    location(i, frame * 3.74, t, 1, g);
-  peak = Math.max(peak, performance.now() - now);
+  const t = performance.now();
+  for (let i = 0; i < rules.visible + 24; i++)
+    positions(i, (mixedWave.ms * frame) / 1000, g);
+  peak = Math.max(peak, performance.now() - t);
 }
 console.log(
-  `Node path model only: 50 vehicles, ${queue.length} riders, ${Math.round(performance.now() - before)}ms / 1000 samples, peak sample ${peak.toFixed(2)}ms, heap ${Math.round(process.memoryUsage().heapUsed / 1048576)}MiB`,
+  `Path math only, ${rules.visible + 24} positions x 1000: ${Math.round(performance.now() - before)}ms, peak ${peak.toFixed(2)}ms`,
 );
