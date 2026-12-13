@@ -1,0 +1,31 @@
+{
+  "expo": {
+    "name": "Bus River 2026",
+    "slug": "bus-river-2026",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "bus-river-2026",
+    "userInterfaceStyle": "light",
+    "android": {
+      "package": "com.example.busriver2026",
+      "versionCode": 1
+    },
+    "web": {
+      "favicon": "./assets/images/icon.png",
+      "output": "static"
+    },
+    "plugins": [
+      "expo-router"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "splash": {
+      "backgroundColor": "#22bcf4",
+      "image": "./assets/images/icon.png",
+      "resizeMode": "contain"
+    }
+  }
+}
