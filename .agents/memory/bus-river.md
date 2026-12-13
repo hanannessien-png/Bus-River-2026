@@ -13,3 +13,9 @@ The owner replaced the initial screen and difficulty brief: «الشاشة كا�
 **Why:** The owner found the segmented layout, sparse garage and simple opening unconvincing. Their supplied screenshot and video show the two incoming arms, loop, open curb and slanted waiting bays as one physical scene.
 
 **How to apply:** These choices override the original level-density bands and permanently reserved banner. Maintain accurate queue assignments and saved puzzles when evolving parallel boarding or changing level generation.
+
+The owner specifically repeated that the people must actually go around the island («الأشخاص ... بيلفوا»), not merely follow curved paths when boarding.
+
+**Why:** In the supplied recording, the crowd keeps making clockwise laps even between taps, and gaps travel to the feeder lanes after passengers leave.
+
+**How to apply:** Check a complete idle lap and the transition into boarding; a still shot of a full ring is not evidence of this behavior.

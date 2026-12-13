@@ -2,10 +2,10 @@ export const rules = {
   bays: 4,
   enter: 720,
   leave: 360,
-  boarding: 148,
-  fast: 94,
+  boarding: 78,
+  fast: 60,
   accelerateAfter: 6,
-  visible: 180,
+  visible: 208,
   walk: 940,
   banner: 50,
 } as const;

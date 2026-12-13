@@ -39,7 +39,15 @@ import { audio, playSound } from "../services/audio";
 import { load, save } from "../services/storage";
 import * as ads from "../services/ads";
 import { prices, economy, rewards, contact } from "../config/economy.config";
-import { group, enqueue } from "./path";
+import {
+  group,
+  enqueue,
+  align,
+  coast,
+  freshOrbit,
+  finishOrbit,
+  type Orbit,
+} from "./path";
 import { jumble } from "../generator";
 import { solve } from "../solver";
 import { en } from "../i18n/en";
@@ -67,6 +75,7 @@ type Run = Profile & {
   spinIndex: number;
   turns: number;
   motion: number;
+  orbit: Orbit;
 };
 const make = (p: Profile, page: Panel = "home"): Run => ({
   ...p,
@@ -79,6 +88,7 @@ const make = (p: Profile, page: Panel = "home"): Run => ({
   spinIndex: -1,
   turns: 0,
   motion: 0,
+  orbit: freshOrbit(p.session.now.head),
 });
 function serial({
   page,
@@ -90,6 +100,7 @@ function serial({
   spinIndex,
   turns,
   motion,
+  orbit,
   ...data
 }: Run) {
   return data;
@@ -104,7 +115,8 @@ export function usePlay(direct: boolean) {
   const live = useRef(run),
     [bump, setBump] = useState({ id: -1, serial: 0 }),
     timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
-    progress = useRef(new Animated.Value(0)).current;
+    progress = useRef(new Animated.Value(0)).current,
+    idleSince = useRef(performance.now());
   const { busy, privacy } = ads.useAds();
   const toast = useCallback((s: string) => {
     clearTimeout(timer.current);
@@ -115,6 +127,38 @@ export function usePlay(direct: boolean) {
     (patch: Partial<Run>, persist = true) => {
       const current = live.current;
       let next = { ...current, ...patch };
+      // Keep the visual clock outside the saved puzzle. Only the current
+      // frame is timed, so fast taps never shift a wave already in motion.
+      const prev = current.frames[0],
+        frame = next.frames[0],
+        now = performance.now();
+      const head = frame?.before.head ?? next.session.now.head;
+      if (
+        patch.orbit ||
+        (!prev && head !== current.session.now.head) ||
+        (prev && !frame && next.session.now.head !== current.session.now.head)
+      ) {
+        next.orbit = freshOrbit(head);
+        idleSince.current = now;
+      } else if (
+        prev !== frame ||
+        (!prev &&
+          (current.paused !== next.paused || current.page !== next.page))
+      ) {
+        next.orbit = prev
+          ? finishOrbit(current.orbit, prev)
+          : coast(
+              current.orbit,
+              head,
+              current.page === "game" && !current.paused
+                ? now - idleSince.current
+                : 0,
+            );
+        idleSince.current = now;
+      }
+      if (frame && frame !== prev && frame.times) {
+        next.frames = [align(frame, next.orbit), ...next.frames.slice(1)];
+      }
       if (persist) {
         next = tick(next);
         void save(serial(next), () => toast(en.storage));
@@ -431,6 +475,7 @@ export function usePlay(direct: boolean) {
     run,
     current,
     active,
+    paused,
     progress,
     tap,
     bump,

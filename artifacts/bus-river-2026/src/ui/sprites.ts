@@ -2,8 +2,7 @@
 export const sprites = {
   red: {
     person: require("../../assets/game/red.png"),
-    front: require("../../assets/game/redfront.png"),
-    back: require("../../assets/game/redback.png"),
+    poses: require("../../assets/game/redposes.png"),
     mini: require("../../assets/game/redmini.png"),
     car: require("../../assets/game/redcar.png"),
     coach: require("../../assets/game/redcoach.png"),
@@ -11,8 +10,7 @@ export const sprites = {
   },
   blue: {
     person: require("../../assets/game/blue.png"),
-    front: require("../../assets/game/bluefront.png"),
-    back: require("../../assets/game/blueback.png"),
+    poses: require("../../assets/game/blueposes.png"),
     mini: require("../../assets/game/bluemini.png"),
     car: require("../../assets/game/bluecar.png"),
     coach: require("../../assets/game/bluecoach.png"),
@@ -20,8 +18,7 @@ export const sprites = {
   },
   yellow: {
     person: require("../../assets/game/yellow.png"),
-    front: require("../../assets/game/yellowfront.png"),
-    back: require("../../assets/game/yellowback.png"),
+    poses: require("../../assets/game/yellowposes.png"),
     mini: require("../../assets/game/yellowmini.png"),
     car: require("../../assets/game/yellowcar.png"),
     coach: require("../../assets/game/yellowcoach.png"),
@@ -29,8 +26,7 @@ export const sprites = {
   },
   purple: {
     person: require("../../assets/game/purple.png"),
-    front: require("../../assets/game/purplefront.png"),
-    back: require("../../assets/game/purpleback.png"),
+    poses: require("../../assets/game/purpleposes.png"),
     mini: require("../../assets/game/purplemini.png"),
     car: require("../../assets/game/purplecar.png"),
     coach: require("../../assets/game/purplecoach.png"),
@@ -38,8 +34,7 @@ export const sprites = {
   },
   green: {
     person: require("../../assets/game/green.png"),
-    front: require("../../assets/game/greenfront.png"),
-    back: require("../../assets/game/greenback.png"),
+    poses: require("../../assets/game/greenposes.png"),
     mini: require("../../assets/game/greenmini.png"),
     car: require("../../assets/game/greencar.png"),
     coach: require("../../assets/game/greencoach.png"),
@@ -47,8 +42,7 @@ export const sprites = {
   },
   orange: {
     person: require("../../assets/game/orange.png"),
-    front: require("../../assets/game/orangefront.png"),
-    back: require("../../assets/game/orangeback.png"),
+    poses: require("../../assets/game/orangeposes.png"),
     mini: require("../../assets/game/orangemini.png"),
     car: require("../../assets/game/orangecar.png"),
     coach: require("../../assets/game/orangecoach.png"),
@@ -56,8 +50,7 @@ export const sprites = {
   },
   pink: {
     person: require("../../assets/game/pink.png"),
-    front: require("../../assets/game/pinkfront.png"),
-    back: require("../../assets/game/pinkback.png"),
+    poses: require("../../assets/game/pinkposes.png"),
     mini: require("../../assets/game/pinkmini.png"),
     car: require("../../assets/game/pinkcar.png"),
     coach: require("../../assets/game/pinkcoach.png"),
@@ -65,8 +58,7 @@ export const sprites = {
   },
   cyan: {
     person: require("../../assets/game/cyan.png"),
-    front: require("../../assets/game/cyanfront.png"),
-    back: require("../../assets/game/cyanback.png"),
+    poses: require("../../assets/game/cyanposes.png"),
     mini: require("../../assets/game/cyanmini.png"),
     car: require("../../assets/game/cyancar.png"),
     coach: require("../../assets/game/cyancoach.png"),

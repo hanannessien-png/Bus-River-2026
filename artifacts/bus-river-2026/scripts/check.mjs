@@ -24,7 +24,19 @@ import {
 } from "../src/engine/profile.ts";
 import { rules } from "../src/config/levels.config.ts";
 import { layout } from "../src/ui/geometry.ts";
-import { group, enqueue, launches, door, timeline } from "../src/ui/path.ts";
+import {
+  group,
+  enqueue,
+  launches,
+  door,
+  timeline,
+  freshOrbit,
+  coast,
+  finishOrbit,
+  align,
+  lapMs,
+  capacity,
+} from "../src/ui/path.ts";
 import { jumble, generate } from "../src/generator/index.ts";
 import { solve } from "../src/solver/index.ts";
 const initial = fresh(),
@@ -168,7 +180,11 @@ for (const [width, height, top, bottom] of [
   const ms = times[19] + rules.walk;
   for (let slot = 0; slot <= 7; slot++) {
     const at = timeline(0, { ms, times, slots: Array(20).fill(slot) }),
-      after = timeline(20);
+      after = timeline(
+        20,
+        undefined,
+        finishOrbit(freshOrbit(0), { before: { head: 0 }, times }),
+      );
     const end = door(slot, g);
     for (let i = 0; i < 20; i++) {
       const last = at(i, times[i] + rules.walk, g);
@@ -237,6 +253,78 @@ console.log(
 );
 const g = layout(360, 740, 32, 24, heavy, false),
   positions = timeline(0, mixedWave);
+
+// Follow a single passenger for two revolutions without parking any bus.
+const idle = timeline(0);
+const delta = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const [bottom, left, top, right, lapEnd] = [0, 1, 2, 3, 4].map((n) =>
+  idle(0, (n * lapMs) / 4, g),
+);
+assert(
+  bottom.y > left.y && left.x < top.x && top.y < right.y && right.x > bottom.x,
+);
+assert.equal(left.facing, -1);
+assert.equal(right.facing, 1);
+assert.equal(top.face, 1);
+assert.equal(bottom.face, -1);
+assert(delta(lapEnd, bottom) < 1e-6);
+for (let i = 0; i < capacity; i++) {
+  const a = idle(i, 0, g),
+    b = idle(i, lapMs / 4, g);
+  const x = g.w / 2,
+    y = (186 * g.park) / 264;
+  assert(
+    (a.x - x) * (b.y - y) - (b.x - x) * (a.y - y) > 0,
+    "clockwise quarter-turn",
+  );
+  assert(delta(idle(i, 100, g), idle(i, lapMs + 100, g)) < 1e-6);
+}
+// Transition from idle through parking, several partial rows and successive
+// boarding waves, including a refill that spans the end of an animation.
+for (let start = 0; start < 24; start++) {
+  let head = start,
+    orbit = coast(freshOrbit(head), head, start * 753);
+  for (const n of [1, 6, 20, 24, 3, 11]) {
+    const wave = align(
+      {
+        before: { head },
+        slots: Array.from({ length: n }, (_, i) => 1 + (i % 3)),
+      },
+      orbit,
+    );
+    const at = timeline(head, wave, orbit),
+      prior = timeline(head, undefined, orbit);
+    const done = finishOrbit(orbit, wave),
+      later = timeline(head + n, undefined, done);
+    const settled = coast(done, head + n, lapMs),
+      next = timeline(head + n, undefined, settled);
+    for (let j = 0; j < rules.visible + 24; j++) {
+      const id = head + j;
+      assert(delta(prior(id, 0, g), at(id, 0, g)) < 1e-6);
+      if (j < n) {
+        const t = wave.times[j];
+        assert(Math.abs(at(id, t, g).x - g.w / 2) < 9 * g.k);
+        assert(delta(at(id, t + rules.walk, g), door(wave.slots[j], g)) < 1e-6);
+        assert(delta(at(id, Math.max(0, t - 0.01), g), at(id, t, g)) < 0.1);
+      } else {
+        assert(delta(at(id, wave.ms, g), later(id, 0, g)) < 1e-6);
+        assert(delta(later(id, lapMs, g), next(id, 0, g)) < 1e-6);
+        assert(delta(later(id, lapMs, g), later(id, lapMs * 2, g)) < 1e-6);
+        assert(
+          delta(
+            at(id, Math.max(0, wave.times[0] - 0.01), g),
+            at(id, wave.times[0], g),
+          ) < 0.1,
+        );
+      }
+    }
+    head += n;
+    orbit = coast(done, head, start * 50);
+  }
+}
+console.log(
+  "Clockwise idle laps, four facing directions, gate, two refills and 144 chained waves OK",
+);
 const before = performance.now();
 let peak = 0;
 for (let frame = 0; frame < 1000; frame++) {

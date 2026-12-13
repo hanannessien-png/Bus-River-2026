@@ -1,6 +1,6 @@
 # Bus River 2026
 
-Portrait Android puzzle for players aged 13 and up. Pick a clear arrow, park, and let the people at the gate board in order. Drag on the park to inspect the queue. Tap Back to front to return. The small stripe under the gate identifies the next rider color. The tutorial has four buses; all subsequent puzzles have 40–50 vehicles. The two incoming paths share a single logical queue, but rider groups can approach different doors at the same time. Continue reloads the saved puzzle. The main campaign is linear. Level 201 onward uses the level number as a seed. There is no server, login or real-money shop.
+Portrait Android puzzle for players aged 13 and up. Pick a clear arrow, park, and let the people at the gate board in order. Drag on the park to inspect the queue. Tap Back to front to return. The small stripe under the gate identifies the next rider color. The tutorial has four buses; all subsequent puzzles have 40–50 vehicles. Riders continuously circle the island clockwise, including between moves. The two inlets refill empty rows. Boarding stays in queue order, but groups can approach different doors at the same time. Continue reloads the saved puzzle. The main campaign is linear. Level 201 onward uses the level number as a seed. There is no server, login or real-money shop.
 
 ## Run and verify
 

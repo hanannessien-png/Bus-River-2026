@@ -8,7 +8,7 @@
     "build": "node scripts/build.js",
     "serve": "node server/serve.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "tsx scripts/check.mjs && tsx scripts/session.cts",
+    "test": "tsx scripts/check.mjs && tsx scripts/session.cts && tsx scripts/orbit.cts",
     "art": "node scripts/art.mjs",
     "gen:levels": "tsx scripts/levels.mjs --generate",
     "validate:levels": "tsx scripts/levels.mjs"

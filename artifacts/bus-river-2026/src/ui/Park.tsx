@@ -85,6 +85,9 @@ export default function Park({ g, p }: { g: Layout; p: Play }) {
         head={head + browsing}
         step={p.active}
         progress={p.progress}
+        orbit={p.run.orbit}
+        browsing={!!browsing}
+        paused={p.paused || (p.current.status !== "playing" && !p.active)}
         symbols={p.run.settings.symbols}
         motion={p.run.motion}
         low={p.low}

@@ -14,3 +14,17 @@ mtime_ms = 1797179881511
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:b25d7389-279b-4c2a-832c-7baf151cb022/aaceeef0-b294-46d6-8999-763383f2a9ed/4ce80ba6-ba61-4220-a277-f5f872d6fd5a"
 storage_version_token = "1797179888092840"
 content_type = "image/jpeg"
+
+[[outputs]]
+id = "y7LRwoAMT-f0VOsHc6bBj"
+uri = "file://generated-artifacts/bus-river-orbit.gif"
+type = "image"
+title = "حركة الركاب في المستوى التاني"
+description = "معاينة متحركة من اختبار الحركة: لفة كاملة، خروج الركاب من البوابة، وملء الفراغات من المدخلين. مش تسجيل من موبايل."
+logical_id = "b6dffb9d-4426-4e00-9f4a-7f791e5969de"
+content_hash = "sha256:183bdeea57b315550fe3f3b3cf7ca7f6c20df22460989e193f66dd5ec93eec19"
+size = 3098567
+mtime_ms = 1797181173312
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:b25d7389-279b-4c2a-832c-7baf151cb022/b6dffb9d-4426-4e00-9f4a-7f791e5969de/b928c2cc-97de-4fe2-b454-09b0d5a76521"
+storage_version_token = "1797181206578174"
+content_type = "image/gif"
