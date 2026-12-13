@@ -86,6 +86,7 @@ function empty(p: Position) {
     p.extras.find((slot) => !p.parked.some((b) => b.slot === slot)) ?? null
   );
 }
+export const noFreeBay = (p: Position) => empty(p) === null;
 export function move(
   s: Session,
   id: number,
@@ -165,7 +166,7 @@ function resolve(s: Session, initial: Position, steps: Step[]) {
     }
   }
   if (!p.board.length && !p.parked.length) p = { ...p, status: "won" };
-  else if (empty(p) === null || !p.board.some((b) => clear(b, p.board)))
+  else if (noFreeBay(p) || !p.board.some((b) => clear(b, p.board)))
     p = { ...p, status: "lost" };
   return {
     game: {

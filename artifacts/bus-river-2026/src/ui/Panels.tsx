@@ -19,6 +19,7 @@ import type { Play } from "./usePlay";
 import type { Layout } from "./geometry";
 import { economy, prices, rewards } from "../config/economy.config";
 import { Power } from "./Controls";
+import { noFreeBay } from "../engine/game";
 import { parks } from "./Park";
 import { Coins } from "./Home";
 import { sprites } from "./sprites";
@@ -290,8 +291,9 @@ function Wheel({ p }: { p: Play }) {
   const rot = useRef(new Animated.Value(0)).current,
     [rolling, set] = useState(false);
   const { spinIndex, turns, daily } = p.run;
+  const completed = useRef(-1);
   useEffect(() => {
-    if (spinIndex < 0) return;
+    if (spinIndex < 0 || p.busy || completed.current === turns) return;
     set(true);
     rot.setValue(0);
     const m = Animated.timing(rot, {
@@ -302,12 +304,13 @@ function Wheel({ p }: { p: Play }) {
     });
     m.start(({ finished }) => {
       if (finished) {
+        completed.current = turns;
         set(false);
         playSound("coin");
       }
     });
     return () => m.stop();
-  }, [turns, spinIndex, rot]);
+  }, [turns, spinIndex, rot, p.busy]);
   return (
     <>
       <View style={{ alignItems: "center" }}>
@@ -361,7 +364,7 @@ function Wheel({ p }: { p: Play }) {
           style={{ position: "absolute", top: -24 }}
         />
       </View>
-      {spinIndex >= 0 && !rolling && (
+      {spinIndex >= 0 && !p.busy && !rolling && (
         <Label
           big
         >{`${en.rewarded}: ${prize(rewards.wheel[spinIndex])}`}</Label>
@@ -465,11 +468,17 @@ function Result({ p }: { p: Play }) {
             </>
           ) : (
             <>
-              <Label>{p.current.board.length ? en.noSpace : en.stuck}</Label>
+              <Label>{noFreeBay(p.current) ? en.noSpace : en.stuck}</Label>
               <Action title={en.revive} ad act={p.rescue} />
             </>
           )}
-          <Action title={ad ? en.retryAd : en.restart} act={p.retry} ad={ad} />
+          {r.session.now.status !== "won" && (
+            <Action
+              title={ad ? en.retryAd : en.restart}
+              act={p.retry}
+              ad={ad}
+            />
+          )}
           {!r.paused && r.fails >= rewards.skip && (
             <Action title={en.skip} ad act={p.skip} />
           )}

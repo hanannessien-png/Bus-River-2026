@@ -31,6 +31,7 @@ import {
   collect,
   buy,
   nextLevel,
+  onColdLaunch,
   afterMove,
   type Profile,
 } from "../engine/profile";
@@ -48,8 +49,10 @@ import {
   finishOrbit,
   type Orbit,
 } from "./path";
-import { jumble } from "../generator";
-import { solve } from "../solver";
+import { jumbleForPlay } from "../generator";
+import { adRules } from "../config/ads.config";
+import { frameBudget } from "./frameQuality";
+import { hintFor } from "../solver";
 import { en } from "../i18n/en";
 export type Panel =
   | "home"
@@ -75,6 +78,7 @@ type Run = Profile & {
   spinIndex: number;
   turns: number;
   motion: number;
+  suspended: boolean;
   orbit: Orbit;
 };
 const make = (p: Profile, page: Panel = "home"): Run => ({
@@ -88,6 +92,7 @@ const make = (p: Profile, page: Panel = "home"): Run => ({
   spinIndex: -1,
   turns: 0,
   motion: 0,
+  suspended: false,
   orbit: freshOrbit(p.session.now.head),
 });
 function serial({
@@ -100,6 +105,7 @@ function serial({
   spinIndex,
   turns,
   motion,
+  suspended,
   orbit,
   ...data
 }: Run) {
@@ -143,14 +149,20 @@ export function usePlay(direct: boolean) {
       } else if (
         prev !== frame ||
         (!prev &&
-          (current.paused !== next.paused || current.page !== next.page))
+          (current.paused !== next.paused ||
+            current.page !== next.page ||
+            current.suspended !== next.suspended ||
+            current.session.now.status !== next.session.now.status))
       ) {
         next.orbit = prev
           ? finishOrbit(current.orbit, prev)
           : coast(
               current.orbit,
               head,
-              current.page === "game" && !current.paused
+              current.page === "game" &&
+                current.session.now.status === "playing" &&
+                !current.paused &&
+                !current.suspended
                 ? now - idleSince.current
                 : 0,
             );
@@ -168,22 +180,50 @@ export function usePlay(direct: boolean) {
     },
     [toast],
   );
+  const booting = useRef(false),
+    mounted = useRef(false);
   const boot = useCallback(async () => {
+    if (booting.current) return;
+    booting.current = true;
     setError(false);
     try {
-      const profile = await load();
+      const saved = await load(),
+        profile = onColdLaunch(saved);
+      if (!mounted.current) return;
       update(make(profile, direct ? "game" : "home"));
-      await ads.initAds();
-      if (await ads.showAppOpen(profile.index, profile.lastAd))
-        update({ lastAd: Date.now() });
       setReady(true);
+      // Play is available as soon as progress is safe. Never interrupt a user
+      // who left the launch screen while consent / SDK loading was pending.
+      const launch = live.current,
+        deadline = performance.now() + adRules.timeout;
+      const untouched = () =>
+        mounted.current &&
+        !direct &&
+        live.current === launch &&
+        performance.now() < deadline;
+      void ads
+        .initAds()
+        .then(async () => {
+          if (
+            saved === profile &&
+            untouched() &&
+            (await ads.showAppOpen(profile.index, profile.lastAd, untouched))
+          )
+            update({ lastAd: Date.now() });
+        })
+        .catch(() => console.warn("App-open ad unavailable."));
     } catch {
+      booting.current = false;
       setError(true);
     }
   }, [update, direct]);
   useEffect(() => {
+    mounted.current = true;
     void boot();
-    return () => clearTimeout(timer.current);
+    return () => {
+      mounted.current = false;
+      clearTimeout(timer.current);
+    };
   }, [boot]);
   const show = useCallback(
     (page: Panel, choice = 0) => {
@@ -214,6 +254,10 @@ export function usePlay(direct: boolean) {
   const active = run.frames[0],
     current = active?.before ?? run.session.now;
   const paused = run.paused || background || busy || run.page !== "game";
+  useLayoutEffect(() => {
+    if (live.current.suspended !== (background || busy))
+      update({ suspended: background || busy }, false);
+  }, [background, busy, update, run.suspended]);
   const pause = useCallback(
     (b: boolean) => {
       if (!ads.adBusy()) update({ paused: b, vip: false }, false);
@@ -248,7 +292,11 @@ export function usePlay(direct: boolean) {
             return true;
           })
         : undefined;
-    const interval = setInterval(() => update({}), 60000);
+    const interval = setInterval(() => {
+      const r = live.current,
+        t = tick(r);
+      if (t.daily !== r.daily || t.frozen !== r.frozen) update({});
+    }, 60000);
     return () => {
       event.remove();
       back?.remove();
@@ -262,19 +310,27 @@ export function usePlay(direct: boolean) {
     return () => audio(false, false);
   }, [ready, background, busy, run.paused, run.settings]);
   useEffect(() => {
-    if (low || !active || paused) return;
-    let last = performance.now(),
-      slow = 0,
+    if (!ready || paused || current.status !== "playing") return;
+    const measure = frameBudget(low);
+    let last = 0,
       id = 0;
-    function test(now: number) {
-      slow = now - last > 34 ? slow + 1 : Math.max(0, slow - 1);
+    function sample(now: number) {
+      if (last && measure(now - last) !== low) {
+        setLow(!low);
+        return;
+      }
       last = now;
-      if (slow > 6) setLow(true);
-      else id = requestAnimationFrame(test);
+      id = requestAnimationFrame(sample);
     }
-    id = requestAnimationFrame(test);
+    id = requestAnimationFrame(sample);
     return () => cancelAnimationFrame(id);
-  }, [low, active, paused]);
+  }, [low, ready, paused, current.status]);
+  // Change the crowd sampling density between moves, never rebuild its
+  // native animation graph partway through a walk.
+  const frameQuality = useRef(low);
+  useLayoutEffect(() => {
+    if (!active) frameQuality.current = low;
+  }, [low, active]);
   const played = useRef(0);
   useLayoutEffect(() => {
     played.current = 0;
@@ -284,7 +340,7 @@ export function usePlay(direct: boolean) {
     if (!active || paused) return;
     if (!played.current && active.kind !== "board")
       playSound(active.kind === "leave" ? "full" : "move");
-    const started = Date.now();
+    const started = performance.now();
     const motion = Animated.timing(progress, {
       toValue: 1,
       duration: Math.max(1, active.ms - played.current),
@@ -300,21 +356,16 @@ export function usePlay(direct: boolean) {
         const win = r.session.now.status === "won";
         if (r.settings.vibrate) feedback(win ? "win" : "error");
         playSound(win ? "win" : "lose");
-        void ads
-          .showInterstitial(r.index + 1, r.adCount, r.lastAd)
-          .then((ok) => {
-            if (ok) update({ adCount: 0, lastAd: Date.now() });
-          });
       }
     });
     return () => {
       motion.stop();
       if (live.current.frames[0] === active)
-        played.current += Date.now() - started;
+        played.current += performance.now() - started;
     };
   }, [active, paused, progress, update]);
   function reward(key: string, fn: (r: Run) => Partial<Run>) {
-    if (ads.adBusy()) return;
+    if (ads.adBusy() || advancing.current) return;
     void ads
       .showRewarded(key, () => {
         const r = tick(live.current);
@@ -327,7 +378,7 @@ export function usePlay(direct: boolean) {
   }
   function tap(id: number) {
     const r = live.current;
-    if (r.page !== "game" || r.paused || ads.adBusy()) return;
+    if (r.page !== "game" || r.paused || r.suspended || ads.adBusy()) return;
     const res = move(r.session, id, r.vip);
     if (res.error) {
       if (res.error !== "inactive") {
@@ -362,6 +413,7 @@ export function usePlay(direct: boolean) {
   }
   function retry() {
     const r = live.current;
+    if (r.session.now.status === "won" || ads.adBusy()) return;
     const change = (a: Run) =>
       make({ ...serial(a), session: restart(a.session, true) }, "game");
     if (r.session.restarts >= economy.restarts)
@@ -373,7 +425,8 @@ export function usePlay(direct: boolean) {
     if (r.frames.length) return toast(en.busy);
     if (r.session.now.status === "playing") show(page, choice);
   }
-  function boost(i: number) {
+  const calculating = useRef(false);
+  async function boost(i: number) {
     const r = live.current,
       s = r.session;
     if (r.frames.length) return toast(en.busy);
@@ -383,7 +436,17 @@ export function usePlay(direct: boolean) {
       return toast(en.vipBusy);
     if (!s.now.charges[i]) return offer("power", i);
     if (i === 2) return update({ vip: !r.vip, hint: -1 }, false);
-    const board = i === 0 ? jumble(s) : undefined;
+    if (calculating.current) return;
+    let board;
+    if (i === 0) {
+      calculating.current = true;
+      try {
+        board = await jumbleForPlay(s);
+      } finally {
+        calculating.current = false;
+      }
+      if (!mounted.current || live.current !== r) return;
+    }
     if (board === null) return toast(en.noChange);
     const res = rearrange(s, board);
     if (!res) return toast(en.noChange);
@@ -396,7 +459,7 @@ export function usePlay(direct: boolean) {
       frames: group(res.steps),
     });
   }
-  function purchase(ad: boolean) {
+  async function purchase(ad: boolean) {
     const r = live.current,
       price =
         r.page === "extra"
@@ -406,7 +469,17 @@ export function usePlay(direct: boolean) {
             : prices.hint;
     if (!["extra", "power", "hint"].includes(r.page) || ads.adBusy()) return;
     if (!ad && r.coins < price) return toast(en.notEnough);
-    const hint = r.page === "hint" ? solve(r.session).line?.[0] : -1;
+    if (calculating.current) return;
+    let hint: number | undefined = -1;
+    if (r.page === "hint") {
+      calculating.current = true;
+      try {
+        hint = await hintFor(r.session);
+      } finally {
+        calculating.current = false;
+      }
+      if (!mounted.current || live.current !== r) return;
+    }
     if (hint === undefined) return toast(en.noHint);
     const change = (a: Run) => ({
       page: "game" as const,
@@ -466,10 +539,50 @@ export function usePlay(direct: boolean) {
       toast(en.contact),
     );
   }
-  function next() {
+  const advancing = useRef(false);
+  async function next() {
     const r = live.current;
-    if (r.session.now.status === "won")
-      update(make(nextLevel(serial(r)), "game"));
+    if (
+      advancing.current ||
+      r.frames.length ||
+      ads.adBusy() ||
+      r.session.now.status !== "won"
+    )
+      return;
+    advancing.current = true;
+    try {
+      // Next is the only interstitial placement. Never wait for a load, and
+      // retry a missed opportunity on the next win, not during the new puzzle.
+      const shown = await ads
+        .showInterstitial(r.winsSinceAd, r.lastAd)
+        .catch(() => false);
+      const current = live.current;
+      if (current.index !== r.index || current.session.now.status !== "won")
+        return;
+      const profile = nextLevel(serial(current));
+      if (shown) {
+        profile.winsSinceAd = 0;
+        profile.lastAd = Date.now();
+      }
+      update(make(profile, "game"));
+    } finally {
+      advancing.current = false;
+    }
+  }
+  function double() {
+    const r = live.current;
+    if (
+      r.session.now.status !== "won" ||
+      r.frames.length ||
+      r.doubled ||
+      advancing.current
+    )
+      return;
+    reward("win", (a) =>
+      a.index !== r.index || a.doubled || a.session.now.status !== "won"
+        ? {}
+        : { coins: a.coins + economy.reward, doubled: true },
+    );
   }
   return {
     run,
@@ -489,7 +602,7 @@ export function usePlay(direct: boolean) {
       .filter((f) => f.kind === "park")
       .map((f) => f.target.v.id),
     free: Math.max(0, economy.undos - run.session.undos),
-    low,
+    low: active ? frameQuality.current : low,
     ready,
     error,
     boot,
@@ -512,10 +625,7 @@ export function usePlay(direct: boolean) {
       void ads.privacyOptions().catch(() => toast(en.ad));
     },
     freeCoins: () => reward("shop", (r) => ({ coins: r.coins + rewards.free })),
-    double: () =>
-      reward("win", (r) =>
-        r.doubled ? {} : { coins: r.coins + economy.reward, doubled: true },
-      ),
+    double,
     rescue: () => reward("revive", (r) => ({ session: revive(r.session) })),
     skip: () => reward("skip", (r) => make(nextLevel(serial(r)), "game")),
   };

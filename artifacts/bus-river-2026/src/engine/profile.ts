@@ -1,7 +1,15 @@
+import { packSession, unpackSession } from "./snapshots";
 import levels from "../levels/levels.json";
 import { generate, random } from "../generator";
 import { economy, prices, rewards } from "../config/economy.config";
-import { start, grant, type Level, type Session, type Step } from "./game";
+import {
+  start,
+  grant,
+  restart,
+  type Level,
+  type Session,
+  type Step,
+} from "./game";
 export const levelAt = (i: number) => (levels[i] as Level) ?? generate(i + 1);
 function day(date: Date) {
   return (
@@ -43,7 +51,7 @@ export function fresh(now = Date.now()) {
     started: false,
     doubled: false,
     fails: 0,
-    adCount: 0,
+    winsSinceAd: 0,
     lastAd: 0,
     settings: { sound: true, music: true, vibrate: true, symbols: false },
   };
@@ -82,7 +90,7 @@ export function afterMove(
       session,
       started: true,
       coins: p.coins + (win ? economy.reward : 0),
-      adCount: p.adCount + Number(win || lose),
+      winsSinceAd: p.winsSinceAd + Number(win),
       fails: p.fails + Number(lose),
     },
     [
@@ -98,6 +106,15 @@ export function afterMove(
       +(power === 0),
     ],
   );
+}
+// Only a fresh launch after losing grants a new board. Don't give extra
+// charges, clear quotas, reset the ad cadence or advance the level.
+export function onColdLaunch(p: Profile): Profile {
+  if (p.session.now.status !== "lost") return p;
+  return {
+    ...p,
+    session: { ...restart(p.session, true), restarts: p.session.restarts },
+  };
 }
 export function nextLevel(p: Profile) {
   const index = p.index + 1,
@@ -173,11 +190,20 @@ export function buy(p: Profile, kind: "pack" | "skin" | "theme", i: number) {
     [group]: owned ? p[group] : [...p[group], i],
   };
 }
-export function decode(text: string | null): Profile {
+export function encode(p: Profile) {
+  return JSON.stringify({ ...p, version: 2, session: packSession(p.session) });
+}
+export function decode(text: string | null, strict = false): Profile {
   const base = fresh();
-  if (!text) return base;
+  if (text === null) return base;
+  const invalid = () => {
+    if (strict) throw new Error("Unreadable save");
+    return base;
+  };
   try {
     let value = JSON.parse(text);
+    if (value.version === 2)
+      value = { ...value, version: 1, session: unpackSession(value.session) };
     if (value.version === 0) value = { ...base, ...value, version: 1 };
     if (
       value.version !== 1 ||
@@ -186,12 +212,15 @@ export function decode(text: string | null): Profile {
       !Number.isFinite(value.coins) ||
       !Number.isFinite(value.maxSeen)
     )
-      return base;
+      return invalid();
     const p: Profile = {
       ...base,
       ...value,
       settings: { ...base.settings, ...value.settings },
     };
+    // Legacy adCount also included losses; never carry it into the new cadence.
+    if (!Number.isSafeInteger(value.winsSinceAd) || value.winsSinceAd < 0)
+      p.winsSinceAd = Number(p.session.now.status === "won");
     const s = p.session;
     if (
       !s.level.cols ||
@@ -202,12 +231,16 @@ export function decode(text: string | null): Profile {
           Array.isArray(x.parked) &&
           Array.isArray(x.queue) &&
           Array.isArray(x.extras) &&
-          x.charges.length === 3,
+          x.charges.length === 3 &&
+          Number.isInteger(x.head) &&
+          x.head >= 0 &&
+          x.head <= x.queue.length &&
+          ["won", "lost", "playing"].includes(x.status),
       ) ||
       !p.daily.missions.length ||
       !p.stats.length
     )
-      return base;
+      return invalid();
     // Retain any in-progress puzzle verbatim; upgrade untouched old layouts in place.
     if (
       p.index > 0 &&
@@ -226,6 +259,6 @@ export function decode(text: string | null): Profile {
     }
     return tick(p);
   } catch {
-    return base;
+    return invalid();
   }
 }

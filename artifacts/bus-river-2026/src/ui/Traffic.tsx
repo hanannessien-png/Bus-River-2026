@@ -152,153 +152,174 @@ function Toy({
     </View>
   );
 }
-function Piece({
-  g,
-  p,
-  v,
-  guide,
-}: {
-  g: Layout;
-  p: Play;
-  v: Vehicle;
-  guide: boolean;
-}) {
-  const pos = g.vehicle(v),
-    shake = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (p.bump.id === v.id)
-      Animated.sequence(
-        [-5, 5, -4, 3, 0].map((toValue) =>
-          Animated.timing(shake, {
-            toValue,
-            duration: 44,
-            useNativeDriver: native,
-          }),
-        ),
-      ).start();
-  }, [p.bump, v.id, shake]);
-  const pending = p.pending.includes(v.id);
-  return (
-    <Animated.View
-      style={[
-        styles.center,
-        {
-          left: pos.x - pos.width / 2,
-          top: pos.y - pos.height / 2,
-          width: pos.width,
-          height: pos.height,
-          zIndex: guide ? 3 : 1,
-          opacity: pending ? 0.48 : 1,
-          transform: [{ translateX: shake }],
-        },
-      ]}
-    >
-      <Pressable
-        testID={"vehicle-" + v.id}
-        accessibilityRole="button"
-        accessibilityLabel={en.bus(v.color, en.directions[v.dir])}
-        disabled={pending}
-        onPress={() => p.tap(v.id)}
-        style={({ pressed }) => [
+const Piece = React.memo(
+  function Piece({
+    g,
+    p,
+    v,
+    guide,
+  }: {
+    g: Layout;
+    p: Play;
+    v: Vehicle;
+    guide: boolean;
+  }) {
+    const pos = g.vehicle(v),
+      shake = useRef(new Animated.Value(0)).current;
+    useEffect(() => {
+      if (p.bump.id === v.id)
+        Animated.sequence(
+          [-5, 5, -4, 3, 0].map((toValue) =>
+            Animated.timing(shake, {
+              toValue,
+              duration: 44,
+              useNativeDriver: native,
+            }),
+          ),
+        ).start();
+    }, [p.bump, v.id, shake]);
+    const pending = p.pending.includes(v.id);
+    return (
+      <Animated.View
+        style={[
           styles.center,
-          styles.fill,
-          { transform: [{ scale: pressed ? 0.91 : 1 }] },
+          {
+            left: pos.x - pos.width / 2,
+            top: pos.y - pos.height / 2,
+            width: pos.width,
+            height: pos.height,
+            zIndex: guide ? 3 : 1,
+            opacity: pending ? 0.48 : 1,
+            transform: [{ translateX: shake }],
+          },
         ]}
       >
-        <View
-          pointerEvents="none"
-          style={{ transform: [{ rotate: pos.angle + "deg" }], flexShrink: 0 }}
+        <Pressable
+          testID={"vehicle-" + v.id}
+          accessibilityRole="button"
+          accessibilityLabel={en.bus(v.color, en.directions[v.dir])}
+          disabled={pending}
+          onPress={() => p.tap(v.id)}
+          style={({ pressed }) => [
+            styles.center,
+            styles.fill,
+            { transform: [{ scale: pressed ? 0.91 : 1 }] },
+          ]}
         >
-          <Toy p={p} v={v} thick={pos.thick * 0.97} long={pos.long * 0.97} />
-        </View>
-      </Pressable>
-      {guide && <Glove size={Math.min(62 * g.k, pos.thick * 1.25)} />}
-    </Animated.View>
-  );
-}
-function Moving({ g, p }: { g: Layout; p: Play }) {
-  const step = p.active;
-  if (!step) return null;
-  const { v, slot } = step.target,
-    end = g.bay(slot),
-    from = g.vehicle(v);
-  const track = (values: number[]) =>
-    p.progress.interpolate({
-      inputRange: values.map((_, i) => i / (values.length - 1)),
-      outputRange: values,
+          <View
+            pointerEvents="none"
+            style={{
+              transform: [{ rotate: pos.angle + "deg" }],
+              flexShrink: 0,
+            }}
+          >
+            <Toy p={p} v={v} thick={pos.thick * 0.97} long={pos.long * 0.97} />
+          </View>
+        </Pressable>
+        {guide && <Glove size={Math.min(62 * g.k, pos.thick * 1.25)} />}
+      </Animated.View>
+    );
+  },
+  (a, b) =>
+    a.g === b.g &&
+    a.v === b.v &&
+    a.guide === b.guide &&
+    a.p.bump === b.p.bump &&
+    a.p.run.skin === b.p.run.skin &&
+    a.p.run.settings.symbols === b.p.run.settings.symbols &&
+    a.p.pending.includes(a.v.id) === b.p.pending.includes(b.v.id),
+);
+const Moving = React.memo(
+  function Moving({ g, p }: { g: Layout; p: Play }) {
+    const step = p.active;
+    if (!step) return null;
+    const { v, slot } = step.target,
+      end = g.bay(slot),
+      from = g.vehicle(v);
+    const track = (values: number[]) =>
+      p.progress.interpolate({
+        inputRange: values.map((_, i) => i / (values.length - 1)),
+        outputRange: values,
+      });
+    if (step.kind === "board") return null;
+    const leaving = step.kind === "leave",
+      base = leaving ? end : from;
+    const x = v.dir === "L" ? 8 * g.k : v.dir === "R" ? g.w - 8 * g.k : from.x,
+      y = v.dir === "D" ? g.y + g.board : v.dir === "U" ? g.y : from.y;
+    const side = x < g.w / 2 ? 8 * g.k : g.w - 8 * g.k;
+    const routeX = leaving
+      ? [end.x, end.x - 10 * g.k, g.w * 0.2, -60]
+      : [
+          from.x,
+          x,
+          v.dir === "U" ? x : side,
+          v.dir === "U" ? (end.x + x) / 2 : side,
+          end.x,
+          end.x,
+        ];
+    const routeY = leaving
+      ? [end.y, g.park + 12 * g.k, g.park + 12 * g.k, g.park + 12 * g.k]
+      : [
+          from.y,
+          y,
+          v.dir === "U" ? g.y - 10 * g.k : y,
+          g.y - 6 * g.k,
+          end.y - 3,
+          end.y,
+        ];
+    // Follow the bends instead of sliding sideways along the side lanes.
+    const pathX = bends(routeX),
+      pathY = bends(routeY);
+    let heading = base.angle;
+    const directions = pathX.map((_, i) => {
+      const past = Math.max(i - 2, 0),
+        future = Math.min(i + 2, pathX.length - 1);
+      const dx = pathX[future] - pathX[past],
+        dy = pathY[future] - pathY[past];
+      const target =
+        i === 0
+          ? base.angle
+          : !leaving && i >= pathX.length - 4
+            ? end.angle
+            : (Math.atan2(dx, -dy) * 180) / Math.PI;
+      heading += ((target - heading + 900) % 360) - 180;
+      return heading + "deg";
     });
-  if (step.kind === "board") return null;
-  const leaving = step.kind === "leave",
-    base = leaving ? end : from;
-  const x = v.dir === "L" ? 8 * g.k : v.dir === "R" ? g.w - 8 * g.k : from.x,
-    y = v.dir === "D" ? g.y + g.board : v.dir === "U" ? g.y : from.y;
-  const side = x < g.w / 2 ? 8 * g.k : g.w - 8 * g.k;
-  const routeX = leaving
-    ? [end.x, end.x - 10 * g.k, g.w * 0.2, -60]
-    : [
-        from.x,
-        x,
-        v.dir === "U" ? x : side,
-        v.dir === "U" ? (end.x + x) / 2 : side,
-        end.x,
-        end.x,
-      ];
-  const routeY = leaving
-    ? [end.y, g.park + 12 * g.k, g.park + 12 * g.k, g.park + 12 * g.k]
-    : [
-        from.y,
-        y,
-        v.dir === "U" ? g.y - 10 * g.k : y,
-        g.y - 6 * g.k,
-        end.y - 3,
-        end.y,
-      ];
-  // Follow the bends instead of sliding sideways along the side lanes.
-  const pathX = bends(routeX),
-    pathY = bends(routeY);
-  let heading = base.angle;
-  const directions = pathX.map((_, i) => {
-    const past = Math.max(i - 2, 0),
-      future = Math.min(i + 2, pathX.length - 1);
-    const dx = pathX[future] - pathX[past],
-      dy = pathY[future] - pathY[past];
-    const target =
-      i === 0
-        ? base.angle
-        : !leaving && i >= pathX.length - 4
-          ? end.angle
-          : (Math.atan2(dx, -dy) * 180) / Math.PI;
-    heading += ((target - heading + 900) % 360) - 180;
-    return heading + "deg";
-  });
-  const scale = (s: number) =>
-    leaving ? 1 : track([0.97, 0.7, 0.43, s * 0.9, s * 1.12, s]);
-  return (
-    <Animated.View
-      pointerEvents="none"
-      style={{
-        position: "absolute",
-        zIndex: 7,
-        left: -base.thick / 2,
-        top: -base.long / 2,
-        transform: [
-          { translateX: track(pathX) },
-          { translateY: track(pathY) },
-          {
-            rotate: p.progress.interpolate({
-              inputRange: pathX.map((_, i) => i / (pathX.length - 1)),
-              outputRange: directions,
-            }),
-          },
-          { scaleX: scale(end.thick / base.thick) },
-          { scaleY: scale(end.long / base.long) },
-        ],
-      }}
-    >
-      <Toy p={p} v={v} thick={base.thick} long={base.long} />
-    </Animated.View>
-  );
-}
+    const scale = (s: number) =>
+      leaving ? 1 : track([0.97, 0.7, 0.43, s * 0.9, s * 1.12, s]);
+    return (
+      <Animated.View
+        pointerEvents="none"
+        style={{
+          position: "absolute",
+          zIndex: 7,
+          left: -base.thick / 2,
+          top: -base.long / 2,
+          transform: [
+            { translateX: track(pathX) },
+            { translateY: track(pathY) },
+            {
+              rotate: p.progress.interpolate({
+                inputRange: pathX.map((_, i) => i / (pathX.length - 1)),
+                outputRange: directions,
+              }),
+            },
+            { scaleX: scale(end.thick / base.thick) },
+            { scaleY: scale(end.long / base.long) },
+          ],
+        }}
+      >
+        <Toy p={p} v={v} thick={base.thick} long={base.long} />
+      </Animated.View>
+    );
+  },
+  (a, b) =>
+    a.g === b.g &&
+    a.p.active === b.p.active &&
+    a.p.progress === b.p.progress &&
+    a.p.run.skin === b.p.run.skin &&
+    a.p.run.settings.symbols === b.p.run.settings.symbols,
+);
 export default function Traffic({ g, p }: { g: Layout; p: Play }) {
   const { current, active } = p,
     first = p.run.index === 0,
@@ -418,7 +439,7 @@ export default function Traffic({ g, p }: { g: Layout; p: Play }) {
         const pos = g.bay(slot);
         return (
           <View
-            key={slot + ":" + v.id + ":" + left}
+            key={slot + ":" + v.id}
             pointerEvents="none"
             style={[
               styles.center,
@@ -433,7 +454,7 @@ export default function Traffic({ g, p }: { g: Layout; p: Play }) {
               <Toy p={p} v={v} thick={pos.thick} long={pos.long} />
             </View>
             <View style={[styles.seats, { backgroundColor: paint[v.color] }]}>
-              <Seats p={p} slot={slot} left={left} />
+              <Seats key={left} p={p} slot={slot} left={left} />
             </View>
           </View>
         );
@@ -463,26 +484,42 @@ export default function Traffic({ g, p }: { g: Layout; p: Play }) {
 }
 function Seats({ p, slot, left }: { p: Play; slot: number; left: number }) {
   const active = p.active,
-    times = active?.times,
+    elapsed = useRef(0),
     [n, setN] = React.useState(0);
   useEffect(() => {
+    elapsed.current = 0;
     setN(0);
-    if (!times || !active?.slots?.includes(slot)) return;
-    let prev = 0;
-    const id = p.progress.addListener(({ value }) => {
-      const count = times.filter(
-        (t, j) =>
-          active.slots?.[j] === slot &&
-          t + rules.walk - 36 <= value * active.ms,
-      ).length;
-      if (count !== prev) {
+  }, [active]);
+  useEffect(() => {
+    if (p.paused || !active?.times || !active.slots?.includes(slot)) return;
+    // Schedule only actual arrivals instead of streaming native frame events
+    // into JS for every parked bus. Catch up if a timer runs late.
+    const arrivals = active.times
+      .filter((_, i) => active.slots?.[i] === slot)
+      .map((t) => t + rules.walk - 36);
+    const origin = performance.now() - elapsed.current;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let count = 0;
+    while (count < arrivals.length && arrivals[count] <= elapsed.current)
+      count++;
+    setN(count);
+    function advance() {
+      const t = performance.now() - origin,
         prev = count;
+      while (count < arrivals.length && arrivals[count] <= t) count++;
+      if (count !== prev) {
         setN(count);
         playSound("board");
       }
-    });
-    return () => p.progress.removeListener(id);
-  }, [active, slot, p.progress, times]);
+      if (count < arrivals.length)
+        timer = setTimeout(advance, Math.ceil(arrivals[count] - t));
+    }
+    advance();
+    return () => {
+      clearTimeout(timer);
+      elapsed.current = performance.now() - origin;
+    };
+  }, [active, p.paused, slot]);
   return <Text style={styles.count}>{Math.max(0, left - n)}</Text>;
 }
 const styles = StyleSheet.create({

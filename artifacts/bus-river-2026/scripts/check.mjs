@@ -14,6 +14,7 @@ import {
   fresh,
   claim,
   spin,
+  encode,
   decode,
   tick,
   levelAt,
@@ -37,8 +38,8 @@ import {
   lapMs,
   capacity,
 } from "../src/ui/path.ts";
-import { jumble, generate } from "../src/generator/index.ts";
-import { solve } from "../src/solver/index.ts";
+import { jumble, generate, jumbleForPlay } from "../src/generator/index.ts";
+import { solve, hintFor } from "../src/solver/index.ts";
 const initial = fresh(),
   one = initial.session;
 assert.equal(move(one, 1).error, "blocked");
@@ -59,6 +60,8 @@ const resume = decode(JSON.stringify(afterMove(initial, res.game, res.steps)));
 assert.deepEqual(resume.session, res.game);
 assert.deepEqual(undo(resume.session).now, one.now);
 assert.equal(decode("unfinished").index, 0);
+assert.throws(() => decode("unfinished", true));
+assert.throws(() => decode('{"version":900}', true));
 let p = initial;
 for (let i = 0; i < 4; i++) {
   const action = move(p.session, i);
@@ -240,6 +243,17 @@ for (let i = 0; i < 200; i++) {
     }
     game = next;
   }
+  const profile = { ...fresh(), index: i, session: game };
+  const compact = encode(profile);
+  assert.deepEqual(decode(compact, true).session, game);
+  if (i === 199)
+    console.log(
+      "Level 200 full undo history:",
+      JSON.stringify(profile).length,
+      "->",
+      compact.length,
+      "bytes",
+    );
 }
 assert(parallel > 0);
 const legacy = { ...initial, index: 1, started: true, coins: 189 };
@@ -335,4 +349,21 @@ for (let frame = 0; frame < 1000; frame++) {
 }
 console.log(
   `Path math only, ${rules.visible + 24} positions x 1000: ${Math.round(performance.now() - before)}ms, peak ${peak.toFixed(2)}ms`,
+);
+
+// Run the sliced UI versions, not just the synchronous level validator.
+globalThis.requestAnimationFrame = (fn) =>
+  setImmediate(() => fn(performance.now()));
+const puzzle = start(heavy);
+assert.equal(await hintFor(puzzle), solve(puzzle).line[0]);
+const changed = await jumbleForPlay(puzzle);
+assert(changed);
+const shuffled = rearrange(grant(puzzle, 0), changed).game;
+assert(solve(shuffled).solvable);
+assert.deepEqual(
+  decode(encode({ ...initial, session: shuffled }), true).session,
+  shuffled,
+);
+console.log(
+  "Sliced hint and jumble on level 200, including saved shuffle/undo history OK",
 );

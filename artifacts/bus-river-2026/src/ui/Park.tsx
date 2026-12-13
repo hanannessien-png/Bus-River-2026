@@ -36,27 +36,33 @@ export default function Park({ g, p }: { g: Layout; p: Play }) {
   React.useLayoutEffect(() => {
     startOffset.current = offset;
   }, [offset]);
-  const drag = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponder: (_, s) =>
-          max > 0 && Math.max(Math.abs(s.dx), Math.abs(s.dy)) > 5,
-        onPanResponderGrant: () => {
-          initial.current = startOffset.current;
-        },
-        onPanResponderMove: (_, s) => {
-          let d = Math.abs(s.dx) > Math.abs(s.dy) ? s.dx : s.dy;
-          setBrowse({
-            head,
-            n: Math.max(
-              0,
-              Math.min(max, initial.current - Math.round(d / (1.3 * g.k))),
-            ),
-          });
-        },
-      }),
-    [max, head, g.k],
-  );
+  const lastBrowse = useRef(0);
+  const disabled = !!p.active || p.paused;
+  const drag = useMemo(() => {
+    function inspect({ dx, dy }: { dx: number; dy: number }) {
+      const d = Math.abs(dx) > Math.abs(dy) ? dx : dy;
+      const n = Math.max(
+        0,
+        Math.min(max, initial.current - Math.round(d / (1.3 * g.k))),
+      );
+      if (n !== startOffset.current) setBrowse({ head, n });
+    }
+    return PanResponder.create({
+      onMoveShouldSetPanResponder: (_, s) =>
+        !disabled && max > 0 && Math.max(Math.abs(s.dx), Math.abs(s.dy)) > 5,
+      onPanResponderGrant: () => {
+        initial.current = startOffset.current;
+        lastBrowse.current = -Infinity;
+      },
+      onPanResponderMove: (_, s) => {
+        const now = performance.now();
+        if (now - lastBrowse.current < (p.low ? 100 : 64)) return;
+        lastBrowse.current = now;
+        inspect(s);
+      },
+      onPanResponderRelease: (_, s) => inspect(s),
+    });
+  }, [max, head, g.k, p.low, disabled]);
   const browsing = !p.active ? offset : 0;
   return (
     <>

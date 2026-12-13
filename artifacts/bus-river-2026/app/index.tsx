@@ -26,14 +26,26 @@ export default function Game() {
   // During static rendering the browser has not measured its viewport yet.
   const height = screen.height > top + bottom + 150 ? screen.height : 844;
   const [banner, setBanner] = React.useState(0);
-  const g = layout(
-    screen.width || 390,
-    height,
-    top,
-    bottom,
-    p.run.session.level,
-    p.run.index === 0,
-    banner,
+  const g = React.useMemo(
+    () =>
+      layout(
+        screen.width || 390,
+        height,
+        top,
+        bottom,
+        p.run.session.level,
+        p.run.index === 0,
+        banner,
+      ),
+    [
+      screen.width,
+      height,
+      top,
+      bottom,
+      p.run.session.level,
+      p.run.index,
+      banner,
+    ],
   );
   return (
     <View style={[s.root, { backgroundColor: colors.secondary }]}>

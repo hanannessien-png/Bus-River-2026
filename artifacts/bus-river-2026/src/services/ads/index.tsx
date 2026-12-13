@@ -1,5 +1,5 @@
 import React, { useSyncExternalStore } from "react";
-import { Platform, View } from "react-native";
+import { AppState, Platform, View } from "react-native";
 import Constants from "expo-constants";
 import { ads, adRules as cfg } from "../../config/ads.config";
 import { rules } from "../../config/levels.config";
@@ -7,7 +7,7 @@ type Kind = "rewarded" | "interstitial" | "appOpen";
 type Slot = {
   instance: any;
   ready: boolean;
-  tries: number;
+  loadedAt: number;
   finish?: (ok: boolean) => void;
   earned?: () => void;
 };
@@ -44,7 +44,7 @@ export function adBusy() {
   return busy;
 }
 function preload(k: Kind, tries = 0) {
-  if (!ready || !ads[k] || loaded[k]) return;
+  if (!ready || !ads[k] || loaded[k] || (k === "appOpen" && openUsed)) return;
   const reward = k === "rewarded",
     events = sdk.AdEventType,
     klass = reward
@@ -52,7 +52,7 @@ function preload(k: Kind, tries = 0) {
       : k === "appOpen"
         ? sdk.AppOpenAd
         : sdk.InterstitialAd;
-  const slot: Slot = { instance: null, ready: false, tries };
+  const slot: Slot = { instance: null, ready: false, loadedAt: 0 };
   loaded[k] = slot;
   const finish = (failed = false) => {
     if (loaded[k] !== slot) return;
@@ -72,6 +72,7 @@ function preload(k: Kind, tries = 0) {
       reward ? sdk.RewardedAdEventType.LOADED : events.LOADED,
       () => {
         slot.ready = true;
+        slot.loadedAt = Date.now();
       },
     );
     ad.addAdEventListener(events.CLOSED, () => finish());
@@ -90,13 +91,20 @@ function preload(k: Kind, tries = 0) {
 export async function initAds() {
   if (
     !ads.androidAppId ||
+    (typeof __DEV__ !== "undefined" && __DEV__) ||
     Platform.OS !== "android" ||
     Constants.executionEnvironment === "storeClient"
   )
     return;
   try {
     sdk = require("react-native-google-mobile-ads");
-    const info = await sdk.AdsConsent.gatherConsent();
+    if (!sdk?.AdsConsent) {
+      console.warn("Native AdMob SDK unavailable; no ad requests.");
+      return;
+    }
+    const info = await sdk.AdsConsent.gatherConsent().catch(() =>
+      sdk.AdsConsent.getConsentInfo(),
+    );
     privacy =
       info.privacyOptionsRequirementStatus ===
       sdk.AdsConsentPrivacyOptionsRequirementStatus.REQUIRED;
@@ -111,9 +119,9 @@ export async function initAds() {
     await mobile.initialize();
     ready = true;
     notify();
-    for (const k of ["appOpen", "rewarded", "interstitial"] as const)
-      preload(k);
+    for (const k of ["rewarded", "interstitial"] as const) preload(k);
   } catch {
+    console.warn("Ads could not be initialized. Gameplay remains available.");
     ready = false;
     notify();
   }
@@ -125,6 +133,7 @@ export async function privacyOptions() {
   try {
     await sdk.AdsConsent.showPrivacyOptionsForm();
     ready = false;
+    notify();
     for (const key of Object.keys(loaded) as Kind[]) {
       loaded[key]?.instance.removeAllListeners();
       delete loaded[key];
@@ -137,17 +146,38 @@ export async function privacyOptions() {
 }
 async function show(k: Kind, grant?: () => void) {
   const ad = loaded[k];
-  if (!ready || !ad?.ready || busy) return false;
+  if (!ready || !ad?.ready || busy || AppState.currentState === "background")
+    return false;
+  if (Date.now() - ad.loadedAt >= cfg.maxAge) {
+    delete loaded[k];
+    ad.instance.removeAllListeners();
+    preload(k);
+    return false;
+  }
   busy = true;
   ad.ready = false;
   notify();
   try {
     return await new Promise<boolean>((resolve) => {
       ad.earned = grant;
-      ad.finish = resolve;
+      // Recover from a lost native close/error event instead of leaving input
+      // and music muted indefinitely. Never grant on timeout.
+      const watchdog = setTimeout(() => {
+        if (loaded[k] !== ad) return;
+        delete loaded[k];
+        ad.earned = undefined;
+        ad.instance.removeAllListeners();
+        preload(k);
+        resolve(false);
+      }, cfg.showLimit);
+      ad.finish = (ok) => {
+        clearTimeout(watchdog);
+        resolve(ok);
+      };
       Promise.resolve()
         .then(() => ad.instance.show())
         .catch(() => {
+          clearTimeout(watchdog);
           if (loaded[k] === ad) {
             delete loaded[k];
             ad.instance.removeAllListeners();
@@ -169,16 +199,16 @@ export async function showRewarded(placement: string, grant: () => void) {
   });
   return { placement, rewarded, shown };
 }
-export function showInterstitial(level: number, count: number, last: number) {
-  if (
-    level < cfg.minimum ||
-    count < cfg.after ||
-    Date.now() - last < cfg.cooldown
-  )
+export function showInterstitial(count: number, last: number) {
+  if (count < cfg.after || Date.now() - last < cfg.cooldown)
     return Promise.resolve(false);
   return show("interstitial");
 }
-export async function showAppOpen(index: number, last: number) {
+export async function showAppOpen(
+  index: number,
+  last: number,
+  canShow = () => true,
+) {
   if (
     openUsed ||
     !index ||
@@ -187,10 +217,21 @@ export async function showAppOpen(index: number, last: number) {
     Date.now() - last < cfg.openCooldown
   )
     return false;
+  preload("appOpen");
   openUsed = true;
-  const end = Date.now() + cfg.timeout;
-  while (!loaded.appOpen?.ready && Date.now() < end)
+  const end = performance.now() + cfg.timeout;
+  while (
+    canShow() &&
+    loaded.appOpen &&
+    !loaded.appOpen.ready &&
+    performance.now() < end
+  )
     await new Promise((r) => setTimeout(r, 100));
+  if (!canShow() || !loaded.appOpen?.ready) {
+    loaded.appOpen?.instance.removeAllListeners();
+    delete loaded.appOpen;
+    return false;
+  }
   return show("appOpen");
 }
 export function BannerSlot({ onHeight }: { onHeight: (n: number) => void }) {
@@ -200,8 +241,9 @@ export function BannerSlot({ onHeight }: { onHeight: (n: number) => void }) {
     [height, setHeight] = React.useState<number>(rules.banner);
   const visible = loaded && showBanner;
   React.useLayoutEffect(() => {
+    if (!showBanner && loaded) setLoaded(false);
     onHeight(visible ? height : 0);
-  }, [visible, height, onHeight]);
+  }, [visible, height, onHeight, showBanner, loaded]);
   if (!showBanner) return null;
   return (
     <View

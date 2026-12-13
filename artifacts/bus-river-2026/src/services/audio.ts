@@ -13,12 +13,18 @@ const sources = {
 };
 type Key = keyof typeof sources;
 const players: Partial<Record<Key, AudioPlayer>> = {};
-let enabled = true;
+let enabled = true,
+  lastBoard = -Infinity;
 function player(k: Key) {
   return (players[k] ??= createAudioPlayer(sources[k]));
 }
 export function playSound(k: Key) {
   if (!enabled) return;
+  if (k === "board") {
+    const now = performance.now();
+    if (now - lastBoard < 95) return;
+    lastBoard = now;
+  }
   try {
     const p = player(k);
     p.volume = k === "board" ? 0.32 : 0.6;

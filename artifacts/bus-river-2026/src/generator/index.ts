@@ -10,7 +10,7 @@ import {
   start,
   move,
 } from "../engine/game";
-import { solve } from "../solver";
+import { solve, finish, sliced } from "../solver";
 export function random(seed: number) {
   return () => {
     let t = (seed += 0x6d2b79f5);
@@ -27,7 +27,7 @@ function shuffle<T>(items: T[], r: () => number) {
   return items;
 }
 const dirs: Direction[] = ["U", "D", "L", "R"];
-function place(
+function* place(
   vehicles: Vehicle[],
   cols: number,
   rows: number,
@@ -37,6 +37,7 @@ function place(
   const occupied = new Uint8Array(cols * rows),
     board: Vehicle[] = [];
   for (const v of [...vehicles].reverse()) {
+    yield;
     if (Date.now() >= until) return null;
     let best: Vehicle | undefined,
       score = -Infinity;
@@ -118,7 +119,7 @@ export function generate(n: number, budget = 400): Level {
         color: palette[id < colors ? id : Math.floor(r() * colors)],
       };
     });
-    const vehicles = place(cars, cols, rows, r, until);
+    const vehicles = finish(place(cars, cols, rows, r, until));
     if (!vehicles) continue;
     const queue: Color[] = [];
     for (let j = 0; j < count;) {
@@ -160,13 +161,13 @@ export function generate(n: number, budget = 400): Level {
       queue.push(...Array<Color>(6).fill(v.color));
   return { cols, rows, vehicles, queue };
 }
-export function jumble(s: Session) {
+function* jumbleSteps(s: Session) {
   const until = Date.now() + 400,
     r = random(Date.now());
-  for (let i = 0; i < 36 && Date.now() < until; i++) {
+  for (let i = 0; i < 25 && Date.now() < until; i++) {
     const board =
       i < 24
-        ? place(
+        ? yield* place(
             i % 2 ? shuffle([...s.now.board], r) : s.now.board,
             s.level.cols,
             s.level.rows,
@@ -187,6 +188,7 @@ export function jumble(s: Session) {
                       : "U",
                 } as Vehicle),
           );
+    yield;
     if (!board || JSON.stringify(board) === JSON.stringify(s.now.board))
       continue;
     if (
@@ -200,3 +202,6 @@ export function jumble(s: Session) {
   }
   return null;
 }
+
+export const jumble = (session: Session) => finish(jumbleSteps(session));
+export const jumbleForPlay = (session: Session) => sliced(jumbleSteps(session));

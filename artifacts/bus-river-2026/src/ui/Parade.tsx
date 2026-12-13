@@ -65,7 +65,10 @@ export const Parade = memo(
   }: Props) {
     const regroup = React.useRef(new Animated.Value(1)).current;
     React.useLayoutEffect(() => {
-      if (!motion || low) return;
+      if (!motion || low) {
+        regroup.setValue(1);
+        return;
+      }
       regroup.setValue(0);
       const anim = Animated.spring(regroup, {
         toValue: 1,
@@ -76,6 +79,8 @@ export const Parade = memo(
       anim.start();
       return () => anim.stop();
     }, [regroup, motion, low]);
+    const refill =
+      head !== orbit.origin && queue.length > capacity + orbit.origin;
     // The first lap admits replacement rows. After that the belt closes on
     // itself: loop the second lap natively, without scheduling React frames.
     const idle = useMemo(() => {
@@ -88,28 +93,45 @@ export const Parade = memo(
       idle.first.setValue(0);
       idle.repeat.setValue(0);
       if (paused) return;
+      // The JS loop restarts one frame late whenever lapMs isn't divisible
+      // by the refresh period. Use elapsed time so the error never accumulates.
+      if (Platform.OS === "web") {
+        const start = performance.now();
+        let frame = 0;
+        function tick() {
+          const t = (performance.now() - start) / lapMs;
+          idle.first.setValue(refill && t >= 1 ? 1 + (t % 1) : t % 1);
+          frame = requestAnimationFrame(tick);
+        }
+        frame = requestAnimationFrame(tick);
+        return () => cancelAnimationFrame(frame);
+      }
       const config = {
         duration: lapMs,
         toValue: 1,
         easing: Easing.linear,
         isInteraction: false,
-        useNativeDriver: Platform.OS !== "web",
+        useNativeDriver: true,
       };
       const warm = Animated.timing(idle.first, config),
         loop = Animated.loop(Animated.timing(idle.repeat, config));
-      warm.start(({ finished }) => {
-        if (finished) loop.start();
-      });
+      if (!refill) loop.start();
+      else
+        warm.start(({ finished }) => {
+          if (finished) loop.start();
+        });
       return () => {
         warm.stop();
         loop.stop();
       };
-    }, [idle, step, paused, orbit]);
+    }, [idle, step, paused, orbit, refill]);
     const count = step?.times?.length ?? 0;
     const size = Math.min(19.2 * g.k, g.park * 0.077);
     const rows = useMemo(() => {
       const locate = timeline(head, step, browsing ? freshOrbit(head) : orbit),
-        ms = step?.ms ?? lapMs * 2;
+        cycles = step || !refill ? 1 : 2,
+        ms = step?.ms ?? lapMs * cycles;
+      const ranges = new Map<number, number[]>();
       const interpolate = (inputRange: number[], outputRange: number[]) => {
         const config = {
           inputRange,
@@ -134,17 +156,36 @@ export const Parade = memo(
           Math.hypot(start.x - end.x, start.y - end.y) > 0.01 ||
           start.opacity !== end.opacity;
         const intervals = Math.ceil(
-          ms / (walking ? (low ? 46 : 30) : step ? 55 : 100),
+          ms /
+            (walking
+              ? low
+                ? 50
+                : 30
+              : step
+                ? low
+                  ? 86
+                  : 55
+                : low
+                  ? 160
+                  : 100),
         );
-        const inputRange = moving
-          ? Array.from(
-              { length: intervals + 1 },
-              (_, j) => ((step ? 1 : 2) * j) / intervals,
+        let inputRange = ranges.get(intervals);
+        if (!inputRange) {
+          inputRange = Array.from(
+            { length: intervals + 1 },
+            (_, j) => (cycles * j) / intervals,
+          );
+          ranges.set(intervals, inputRange);
+        }
+        const pts = moving
+          ? inputRange.map((_, j) =>
+              j === 0
+                ? start
+                : j === intervals
+                  ? end
+                  : locate(id, (ms * j) / intervals, g),
             )
           : [];
-        const pts = inputRange.map((_, j) =>
-          locate(id, (ms * j) / intervals, g),
-        );
         const tween = (f: (p: typeof start) => number) =>
           interpolate(inputRange, pts.map(f));
         const poseIndex = (p: typeof start) =>
@@ -201,6 +242,7 @@ export const Parade = memo(
       size,
       orbit,
       browsing,
+      refill,
       idle,
       count,
     ]);

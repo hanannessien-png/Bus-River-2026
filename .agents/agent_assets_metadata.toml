@@ -28,3 +28,17 @@ mtime_ms = 1797181173312
 storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:b25d7389-279b-4c2a-832c-7baf151cb022/b6dffb9d-4426-4e00-9f4a-7f791e5969de/b928c2cc-97de-4fe2-b454-09b0d5a76521"
 storage_version_token = "1797181206578174"
 content_type = "image/gif"
+
+[[outputs]]
+id = "GtTT3eVNFM7gPu7ghLyqG"
+uri = "file://generated-artifacts/bus-river-final-review.html"
+type = "html"
+title = "تقرير المراجعة النهائية — Bus River 2026"
+description = "المشاكل اللي ظهرت، الإصلاحات ونتائج المحاكاة، وإيه اللي لسه محتاج نسخة أندرويد على جهاز فعلي."
+logical_id = "19ae2dc1-c462-4d39-b9ad-c88d354977c2"
+content_hash = "sha256:ffadb6a8a815ebb4826f79a4b0356ae03209e464ec63062350aae7599988dfdd"
+size = 6826
+mtime_ms = 1797182621480
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:b25d7389-279b-4c2a-832c-7baf151cb022/19ae2dc1-c462-4d39-b9ad-c88d354977c2/79194463-4b56-4d5a-be20-860a9d9fe726"
+storage_version_token = "1797182635001786"
+content_type = "text/html"
