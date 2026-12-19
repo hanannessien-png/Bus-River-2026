@@ -29,4 +29,8 @@ export const rewards = {
     [1, 10, 30, 60, 100],
   ],
 };
-export const contact = { policy: "", email: "" };
+export const contact = {
+  policy:
+    "https://docs.google.com/document/d/1GgZAClSvvodKXVlwZfvAtKK3LCEveFuBC6ayL9zhFIk/preview",
+  email: "contact@apexinteract.com",
+};
