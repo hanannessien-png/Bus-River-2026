@@ -8,8 +8,14 @@
     "scheme": "bus-river-2026",
     "userInterfaceStyle": "light",
     "android": {
-      "package": "com.example.busriver2026",
+      "package": "com.apexInterative.busriver2026",
       "versionCode": 1,
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.RECORD_AUDIO"
+      ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive.png",
         "backgroundColor": "#22BCF4"
